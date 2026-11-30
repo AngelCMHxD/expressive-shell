@@ -135,6 +135,7 @@ PanelWindow {
                     font.family: Theme.fontSans
                     font.pixelSize: 12
                     font.weight: Font.DemiBold
+                    Behavior on color { ColorAnimation { duration: Motion.fast } }
                 }
 
                 Text {
@@ -143,6 +144,7 @@ PanelWindow {
                     font.family: Theme.fontSans
                     font.pixelSize: 12
                     font.weight: Font.Medium
+                    Behavior on color { ColorAnimation { duration: Motion.fast } }
                 }
             }
 
@@ -919,6 +921,7 @@ PanelWindow {
                     property color iconColor: bellPill.notifOpen
                         ? Theme.fgPrimary
                         : (ShellState.dnd ? Theme.fgSurfaceVariant : Theme.fgSurface)
+                    Behavior on iconColor { ColorAnimation { duration: Motion.fast } }
                     onIconColorChanged: requestPaint()
                     Component.onCompleted: requestPaint()
                     onPaint: {
@@ -950,6 +953,7 @@ PanelWindow {
                     height: 5
                     radius: 2.5
                     color: bellPill.notifOpen ? Theme.fgPrimary : Theme.primary
+                    Behavior on color { ColorAnimation { duration: Motion.fast } }
                 }
 
                 MouseArea {
@@ -989,6 +993,7 @@ PanelWindow {
                         color: statusPill.qsOpen ? Theme.fgPrimary : Theme.error
                         font.family: Theme.fontMono
                         font.pixelSize: 13
+                        Behavior on color { ColorAnimation { duration: Motion.fast } }
                     }
 
                     // Bluetooth vector icon (shown when powered)
@@ -997,6 +1002,7 @@ PanelWindow {
                         Layout.preferredWidth: 13
                         Layout.preferredHeight: 14
                         property color col: statusPill.iconFg
+                        Behavior on col { ColorAnimation { duration: Motion.fast } }
                         onColChanged: requestPaint()
                         Component.onCompleted: requestPaint()
                         onPaint: {
@@ -1043,6 +1049,9 @@ PanelWindow {
                                 : (charging ? Theme.primary : (pct <= ShellState.batteryWarnThreshold ? Theme.error : Theme.fgSurface))
                             property color emptyCol: Theme.alpha(statusPill.iconFg, 0.28)
                             property color strokeCol: Theme.alpha(statusPill.iconFg, 0.55)
+                            Behavior on fillCol { ColorAnimation { duration: Motion.fast } }
+                            Behavior on emptyCol { ColorAnimation { duration: Motion.fast } }
+                            Behavior on strokeCol { ColorAnimation { duration: Motion.fast } }
 
                             onPctChanged: requestPaint()
                             onChargingChanged: requestPaint()
@@ -1103,6 +1112,7 @@ PanelWindow {
                             font.family: Theme.fontSans
                             font.pixelSize: 10
                             font.weight: Font.Bold
+                            Behavior on color { ColorAnimation { duration: Motion.fast } }
                         }
                     }
                 }
