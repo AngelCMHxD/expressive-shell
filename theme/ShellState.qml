@@ -19,6 +19,7 @@ Singleton {
     property bool desktopWidgetsVisible: true
     property bool polkitEnabled: true
     property bool launcherSortByUsage: true
+    property bool mediaVisualizer: true
     property bool idleEnabled: true
     property int idleLockSec: 300
     property int idleSleepSec: 900
@@ -495,6 +496,7 @@ Singleton {
                     if (typeof data.desktopWidgetsVisible === "boolean") root.desktopWidgetsVisible = data.desktopWidgetsVisible;
                     if (typeof data.polkitEnabled === "boolean") root.polkitEnabled = data.polkitEnabled;
                     if (typeof data.launcherSortByUsage === "boolean") root.launcherSortByUsage = data.launcherSortByUsage;
+                    if (typeof data.mediaVisualizer === "boolean") root.mediaVisualizer = data.mediaVisualizer;
                     if (typeof data.idleEnabled === "boolean") root.idleEnabled = data.idleEnabled;
                     if (typeof data.idleLockSec === "number" && data.idleLockSec >= 0) root.idleLockSec = Math.round(data.idleLockSec);
                     if (typeof data.idleSleepSec === "number" && data.idleSleepSec >= 0) root.idleSleepSec = Math.round(data.idleSleepSec);
@@ -585,6 +587,7 @@ Singleton {
             desktopWidgetsVisible: root.desktopWidgetsVisible,
             polkitEnabled: root.polkitEnabled,
             launcherSortByUsage: root.launcherSortByUsage,
+            mediaVisualizer: root.mediaVisualizer,
             idleEnabled: root.idleEnabled,
             idleLockSec: root.idleLockSec,
             idleSleepSec: root.idleSleepSec,
@@ -619,6 +622,7 @@ Singleton {
     onAppLaunchCountsChanged: scheduleSave()
     onDesktopWidgetsChanged: scheduleSave()
     onLauncherSortByUsageChanged: scheduleSave()
+    onMediaVisualizerChanged: scheduleSave()
     onUse24HourClockChanged: scheduleSave()
     onBatteryWarnThresholdChanged: scheduleSave()
     onBatteryCriticalThresholdChanged: scheduleSave()

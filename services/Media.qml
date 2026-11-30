@@ -1,7 +1,9 @@
 pragma Singleton
 import QtQuick
 import Quickshell
+import Quickshell.Io
 import Quickshell.Services.Mpris
+import "../theme"
 
 Singleton {
     id: root
@@ -114,5 +116,63 @@ Singleton {
         const target = Math.max(0, Math.min(length, frac * length));
         activePlayer.position = target;
         livePosition = target;
+    }
+
+    // Real-time 24-band FFT audio spectrum from default PipeWire sink monitor
+    property var spectrum: []
+
+    readonly property bool vizActive: root.hasPlayer && root.isPlaying && ShellState.mediaVisualizer
+
+    onVizActiveChanged: {
+        if (!vizActive) spectrum = [];
+    }
+
+    Process {
+        id: vizProc
+        running: root.vizActive
+        command: [
+            "python3", "-c",
+            "import json, math, signal, subprocess, sys\n" +
+            "import numpy as np\n" +
+            "try:\n" +
+            "    sink = subprocess.check_output(['pactl', 'get-default-sink'], text=True, stderr=subprocess.DEVNULL).strip()\n" +
+            "except Exception:\n" +
+            "    sys.exit(0)\n" +
+            "if not sink: sys.exit(0)\n" +
+            "p = subprocess.Popen(['parec', '--format=s16le', '--rate=22050', '--channels=1', '--latency-msec=30', '-d', sink + '.monitor'], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)\n" +
+            "def cleanup(*_):\n" +
+            "    p.terminate(); sys.exit(0)\n" +
+            "signal.signal(signal.SIGTERM, cleanup)\n" +
+            "N = 512; bands = 24; prev = [0.0]*bands\n" +
+            "win = np.hanning(N)\n" +
+            "freqs = np.fft.rfftfreq(N, 1.0/22050)\n" +
+            "edges = np.geomspace(60, 9500, bands + 1)\n" +
+            "masks = [(freqs >= edges[i]) & (freqs < edges[i+1]) for i in range(bands)]\n" +
+            "try:\n" +
+            "    while True:\n" +
+            "        raw = p.stdout.read(N * 2)\n" +
+            "        if len(raw) < N * 2: break\n" +
+            "        samples = np.frombuffer(raw, dtype=np.int16).astype(np.float32) / 32768.0\n" +
+            "        mag = np.abs(np.fft.rfft(samples * win))\n" +
+            "        out = []\n" +
+            "        for i in range(bands):\n" +
+            "            v = float(np.mean(mag[masks[i]])) if np.any(masks[i]) else 0.0\n" +
+            "            db = 20.0 * math.log10(max(v, 1e-4) / 8.0)\n" +
+            "            norm = max(0.0, min(1.0, (db + 42.0) / 38.0))\n" +
+            "            prev[i] = prev[i] * 0.55 + norm * 0.45 if norm < prev[i] else prev[i] * 0.25 + norm * 0.75\n" +
+            "            out.append(round(prev[i], 3))\n" +
+            "        print(json.dumps(out), flush=True)\n" +
+            "finally:\n" +
+            "    p.terminate()"
+        ]
+        stdout: SplitParser {
+            onRead: line => {
+                if (!line || !line.trim()) return;
+                try {
+                    const arr = JSON.parse(line);
+                    if (Array.isArray(arr)) root.spectrum = arr;
+                } catch (e) {}
+            }
+        }
     }
 }

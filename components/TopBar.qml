@@ -607,6 +607,58 @@ PanelWindow {
                 Behavior on color { ColorAnimation { duration: Motion.fast } }
                 Behavior on border.color { ColorAnimation { duration: Motion.fast } }
 
+                // Real-time audio visualizer behind the pill content (adapts bar count to any pill width)
+                Canvas {
+                    id: mediaViz
+                    anchors.fill: parent
+                    opacity: (Media.isPlaying && ShellState.mediaVisualizer) ? 1.0 : 0.0
+                    visible: opacity > 0.01
+                    Behavior on opacity { NumberAnimation { duration: 240; easing.type: Easing.OutQuad } }
+
+                    property var spectrum: Media.spectrum
+                    property color barCol: mediaPill.mediaOpen
+                        ? Theme.alpha(Theme.fgPrimary, 0.24)
+                        : Theme.alpha(Theme.primary, 0.28)
+
+                    onSpectrumChanged: if (visible) requestPaint()
+                    onWidthChanged: if (visible) requestPaint()
+                    onBarColChanged: if (visible) requestPaint()
+
+                    onPaint: {
+                        const ctx = getContext("2d");
+                        ctx.clearRect(0, 0, width, height);
+                        if (width < 24) return;
+
+                        const padX = 6;
+                        const usableW = width - padX * 2;
+                        const step = 4.5;
+                        const barW = 2.2;
+                        const count = Math.max(4, Math.floor(usableW / step));
+                        const totalW = (count - 1) * step + barW;
+                        const startX = (width - totalW) / 2;
+                        const maxH = height - 6;
+                        const spec = spectrum || [];
+
+                        ctx.fillStyle = barCol;
+                        for (let i = 0; i < count; i++) {
+                            let val = 0.08;
+                            if (spec.length > 0) {
+                                const pos = count > 1 ? (i / (count - 1)) * (spec.length - 1) : 0;
+                                const lo = Math.floor(pos);
+                                const hi = Math.min(spec.length - 1, lo + 1);
+                                const frac = pos - lo;
+                                val = Number(spec[lo] || 0) * (1 - frac) + Number(spec[hi] || 0) * frac;
+                            }
+                            const bh = Math.max(2.5, maxH * (0.12 + 0.88 * val));
+                            const bx = startX + i * step;
+                            const by = height - 3 - bh;
+                            ctx.beginPath();
+                            ctx.roundedRect(bx, by, barW, bh, 1.1, 1.1);
+                            ctx.fill();
+                        }
+                    }
+                }
+
                 // Pill body click opens MediaShade (placed BELOW mediaPillRow so left play/pause button wins clicks)
                 MouseArea {
                     id: mediaPillM
