@@ -192,6 +192,55 @@ PanelWindow {
         onClicked: ShellState.closeOverlay()
     }
 
+    // Shared pill-chip selector row (used by Idle & Battery settings cards)
+    component SettingChipRow: RowLayout {
+        property string label: ""
+        property var options: []
+        property var currentValue: null
+        property color activeColor: Theme.primary
+        property color activeFgColor: Theme.fgPrimary
+        signal picked(var val)
+
+        Layout.fillWidth: true
+        spacing: 4
+
+        Text {
+            text: label
+            Layout.preferredWidth: 46
+            color: Theme.fgSurfaceVariant
+            font.family: Theme.fontSans
+            font.pixelSize: 10
+            font.weight: Font.Medium
+        }
+
+        Repeater {
+            model: options
+            delegate: Rectangle {
+                required property var modelData
+                readonly property bool sel: currentValue === modelData.val
+                Layout.fillWidth: true
+                Layout.preferredHeight: 24
+                radius: 12
+                color: sel ? activeColor : Theme.surfaceContainerHighest
+                Behavior on color { ColorAnimation { duration: Motion.fast } }
+
+                Text {
+                    anchors.centerIn: parent
+                    text: modelData.label
+                    color: sel ? activeFgColor : Theme.fgSurface
+                    font.family: Theme.fontSans
+                    font.pixelSize: 10
+                    font.weight: sel ? Font.DemiBold : Font.Medium
+                }
+                MouseArea {
+                    anchors.fill: parent
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: picked(modelData.val)
+                }
+            }
+        }
+    }
+
     // =========================================================================
     // Android 17 Split-Track Expressive Slider (detached vertical handle + smart-flipping icon)
     // =========================================================================
@@ -2302,99 +2351,101 @@ PanelWindow {
                         }
 
                         // Lock timeout chips
-                        RowLayout {
+                        SettingChipRow {
                             visible: ShellState.hasSwayidle && ShellState.idleEnabled
-                            Layout.fillWidth: true
-                            spacing: 4
+                            label: "Lock"
+                            currentValue: ShellState.idleLockSec
+                            options: [
+                                { val: 120,  label: "2m" },
+                                { val: 300,  label: "5m" },
+                                { val: 600,  label: "10m" },
+                                { val: 1800, label: "30m" },
+                                { val: 0,    label: "Off" }
+                            ]
+                            onPicked: v => ShellState.idleLockSec = v
+                        }
 
+                        // Suspend timeout chips
+                        SettingChipRow {
+                            visible: ShellState.hasSwayidle && ShellState.idleEnabled
+                            label: "Sleep"
+                            currentValue: ShellState.idleSleepSec
+                            options: [
+                                { val: 600,  label: "10m" },
+                                { val: 900,  label: "15m" },
+                                { val: 1800, label: "30m" },
+                                { val: 3600, label: "1h" },
+                                { val: 0,    label: "Off" }
+                            ]
+                            onPicked: v => ShellState.idleSleepSec = v
+                        }
+                    }
+                }
+
+                // Battery warning & critical notification thresholds
+                Rectangle {
+                    id: batteryCard
+                    Layout.fillWidth: true
+                    Layout.preferredHeight: batCfgCol.implicitHeight + 20
+                    radius: 18
+                    color: Theme.surfaceContainerHigh
+
+                    ColumnLayout {
+                        id: batCfgCol
+                        anchors.left: parent.left
+                        anchors.right: parent.right
+                        anchors.top: parent.top
+                        anchors.margins: 10
+                        spacing: 8
+
+                        RowLayout {
+                            Layout.fillWidth: true
+                            spacing: 8
+
+                            Text { text: "󰁹"; color: Theme.primary; font.family: Theme.fontMono; font.pixelSize: 15 }
                             Text {
-                                text: "Lock"
-                                Layout.preferredWidth: 46
-                                color: Theme.fgSurfaceVariant
+                                Layout.fillWidth: true
+                                text: "Battery alerts"
+                                color: Theme.fgSurface
                                 font.family: Theme.fontSans
-                                font.pixelSize: 10
+                                font.pixelSize: 12
                                 font.weight: Font.Medium
                             }
+                        }
 
-                            Repeater {
-                                model: [
-                                    { sec: 120,  label: "2m" },
-                                    { sec: 300,  label: "5m" },
-                                    { sec: 600,  label: "10m" },
-                                    { sec: 1800, label: "30m" },
-                                    { sec: 0,    label: "Off" }
-                                ]
-                                delegate: Rectangle {
-                                    required property var modelData
-                                    readonly property bool sel: ShellState.idleLockSec === modelData.sec
-                                    Layout.fillWidth: true
-                                    Layout.preferredHeight: 24
-                                    radius: 12
-                                    color: sel ? Theme.primary : Theme.surfaceContainerHighest
-                                    Behavior on color { ColorAnimation { duration: Motion.fast } }
-
-                                    Text {
-                                        anchors.centerIn: parent
-                                        text: modelData.label
-                                        color: sel ? Theme.fgPrimary : Theme.fgSurface
-                                        font.family: Theme.fontSans
-                                        font.pixelSize: 10
-                                        font.weight: sel ? Font.DemiBold : Font.Medium
-                                    }
-                                    MouseArea {
-                                        anchors.fill: parent
-                                        cursorShape: Qt.PointingHandCursor
-                                        onClicked: ShellState.idleLockSec = modelData.sec
-                                    }
+                        SettingChipRow {
+                            label: "Low"
+                            currentValue: ShellState.batteryWarnThreshold
+                            options: [
+                                { val: 15, label: "15%" },
+                                { val: 20, label: "20%" },
+                                { val: 25, label: "25%" },
+                                { val: 30, label: "30%" },
+                                { val: 40, label: "40%" }
+                            ]
+                            onPicked: v => {
+                                ShellState.batteryWarnThreshold = v;
+                                if (ShellState.batteryCriticalThreshold >= v) {
+                                    ShellState.batteryCriticalThreshold = Math.max(2, v - 5);
                                 }
                             }
                         }
 
-                        // Suspend timeout chips
-                        RowLayout {
-                            visible: ShellState.hasSwayidle && ShellState.idleEnabled
-                            Layout.fillWidth: true
-                            spacing: 4
-
-                            Text {
-                                text: "Sleep"
-                                Layout.preferredWidth: 46
-                                color: Theme.fgSurfaceVariant
-                                font.family: Theme.fontSans
-                                font.pixelSize: 10
-                                font.weight: Font.Medium
-                            }
-
-                            Repeater {
-                                model: [
-                                    { sec: 600,  label: "10m" },
-                                    { sec: 900,  label: "15m" },
-                                    { sec: 1800, label: "30m" },
-                                    { sec: 3600, label: "1h" },
-                                    { sec: 0,    label: "Off" }
-                                ]
-                                delegate: Rectangle {
-                                    required property var modelData
-                                    readonly property bool sel: ShellState.idleSleepSec === modelData.sec
-                                    Layout.fillWidth: true
-                                    Layout.preferredHeight: 24
-                                    radius: 12
-                                    color: sel ? Theme.primary : Theme.surfaceContainerHighest
-                                    Behavior on color { ColorAnimation { duration: Motion.fast } }
-
-                                    Text {
-                                        anchors.centerIn: parent
-                                        text: modelData.label
-                                        color: sel ? Theme.fgPrimary : Theme.fgSurface
-                                        font.family: Theme.fontSans
-                                        font.pixelSize: 10
-                                        font.weight: sel ? Font.DemiBold : Font.Medium
-                                    }
-                                    MouseArea {
-                                        anchors.fill: parent
-                                        cursorShape: Qt.PointingHandCursor
-                                        onClicked: ShellState.idleSleepSec = modelData.sec
-                                    }
+                        SettingChipRow {
+                            label: "Critical"
+                            currentValue: ShellState.batteryCriticalThreshold
+                            activeColor: Theme.error
+                            activeFgColor: Theme.fgError
+                            options: [
+                                { val: 5,  label: "5%" },
+                                { val: 10, label: "10%" },
+                                { val: 15, label: "15%" },
+                                { val: 20, label: "20%" }
+                            ]
+                            onPicked: v => {
+                                ShellState.batteryCriticalThreshold = v;
+                                if (ShellState.batteryWarnThreshold <= v) {
+                                    ShellState.batteryWarnThreshold = Math.min(50, v + 5);
                                 }
                             }
                         }
