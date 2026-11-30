@@ -2768,6 +2768,44 @@ PanelWindow {
                     }
                 }
 
+                // Edit desktop widgets button
+                Rectangle {
+                    visible: qsWin.displayedSettingsTab === "general" && ShellState.desktopWidgetsVisible
+                    Layout.fillWidth: true
+                    Layout.preferredHeight: 42
+                    radius: 21
+                    color: editDwBtnM.containsMouse ? Theme.surfaceContainerHighest : Theme.surfaceContainerHigh
+                    Behavior on color { ColorAnimation { duration: Motion.fast } }
+
+                    RowLayout {
+                        anchors.fill: parent
+                        anchors.leftMargin: 14
+                        anchors.rightMargin: 14
+                        spacing: 10
+                        Text { text: "󰖲"; color: Theme.primary; font.family: Theme.fontMono; font.pixelSize: 16 }
+                        Text {
+                            Layout.fillWidth: true
+                            text: ShellState.editingDesktopWidgets ? "Done editing desktop widgets" : "Edit desktop widgets"
+                            color: Theme.fgSurface
+                            font.family: Theme.fontSans
+                            font.pixelSize: 12
+                            font.weight: Font.Medium
+                        }
+                        Text { text: "󰅂"; color: Theme.fgSurfaceVariant; font.family: Theme.fontMono; font.pixelSize: 15 }
+                    }
+
+                    MouseArea {
+                        id: editDwBtnM
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: {
+                            ShellState.editingDesktopWidgets = !ShellState.editingDesktopWidgets;
+                            if (ShellState.editingDesktopWidgets) ShellState.closeOverlay();
+                        }
+                    }
+                }
+
                 // Hidden tray apps management (only shown when tray apps are running or hidden)
                 ColumnLayout {
                     visible: qsWin.displayedSettingsTab === "general" && (SystemTray.items.values.length > 0 || ShellState.hiddenTrayIds.length > 0)

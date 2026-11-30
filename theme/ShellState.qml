@@ -65,6 +65,50 @@ Singleton {
     // App launch frequency counts for Launcher sorting (persisted in settings.json)
     property var appLaunchCounts: ({})
 
+    // Desktop widgets (persisted in settings.json): [{ uid, type, x, y }]
+    readonly property var allDesktopWidgetTypes: [
+        { type: "clock",         label: "Clock & Actions", icon: "󰥔" },
+        { type: "clock_digital", label: "Digital Clock",   icon: "󰔛" },
+        { type: "clock_analog",  label: "Analog Clock",    icon: "󱑍" },
+        { type: "sysmon",        label: "System Monitor",  icon: "󰘚" },
+        { type: "media",         label: "Now Playing",     icon: "󰎆" },
+        { type: "mediacard",     label: "Media Card",      icon: "󰲸" },
+        { type: "agenda",        label: "Agenda",          icon: "󰃭" },
+        { type: "calendar",      label: "Calendar",        icon: "󰃮" },
+        { type: "notifications", label: "Notifications",   icon: "󰂚" },
+        { type: "battery",       label: "Battery & Power", icon: "󰁹" },
+        { type: "quicktoggles",  label: "Quick Toggles",   icon: "󰕮" },
+        { type: "storage",       label: "Storage & RAM",   icon: "󰋊" },
+        { type: "audio",         label: "Audio",           icon: "󰕾" }
+    ]
+    property var desktopWidgets: [
+        { uid: "w_clock_1", type: "clock", x: 24, y: 52 }
+    ]
+
+    function addDesktopWidget(widgetType) {
+        const idx = desktopWidgets.length;
+        const uid = "w_" + widgetType + "_" + Date.now() + "_" + idx;
+        const x = 24 + (idx % 4) * 36;
+        const y = 52 + (idx % 4) * 36;
+        desktopWidgets = [...desktopWidgets, { uid: uid, type: widgetType, x: x, y: y }];
+    }
+
+    function removeDesktopWidget(uid) {
+        desktopWidgets = desktopWidgets.filter(w => w.uid !== uid);
+    }
+
+    function moveDesktopWidget(uid, nx, ny) {
+        desktopWidgets = desktopWidgets.map(w => w.uid === uid ? { uid: w.uid, type: w.type, x: Math.round(nx), y: Math.round(ny) } : w);
+    }
+
+    function reorderDesktopWidget(fromIdx, toIdx) {
+        if (fromIdx < 0 || toIdx < 0 || fromIdx >= desktopWidgets.length || toIdx >= desktopWidgets.length || fromIdx === toIdx) return;
+        const copy = desktopWidgets.slice();
+        const item = copy.splice(fromIdx, 1)[0];
+        copy.splice(toIdx, 0, item);
+        desktopWidgets = copy;
+    }
+
     function appLaunchCount(appId) {
         if (!appId || !appLaunchCounts) return 0;
         return Number(appLaunchCounts[appId] || 0);
@@ -86,6 +130,7 @@ Singleton {
 
     // Transient runtime state (not persisted)
     property bool locked: false
+    property bool editingDesktopWidgets: false
     property string activeOverlay: ""
     property string previousOverlay: ""
     property real currentCardW: 0
@@ -487,6 +532,17 @@ Singleton {
                     if (data.appLaunchCounts && typeof data.appLaunchCounts === "object" && !Array.isArray(data.appLaunchCounts)) {
                         root.appLaunchCounts = data.appLaunchCounts;
                     }
+                    if (Array.isArray(data.desktopWidgets)) {
+                        const seen = new Set();
+                        root.desktopWidgets = data.desktopWidgets
+                            .filter(w => w && typeof w.type === "string")
+                            .map((w, i) => {
+                                let uid = w.uid ? String(w.uid) : ("w_" + w.type + "_" + i);
+                                while (seen.has(uid)) uid = uid + "_" + i;
+                                seen.add(uid);
+                                return { uid: uid, type: w.type, x: Number(w.x || 24), y: Number(w.y || 52) };
+                            });
+                    }
                     if (Array.isArray(data.qsTiles)) {
                         root.qsTiles = data.qsTiles.filter(id => root.allQsTileIds.indexOf(id) !== -1);
                     }
@@ -546,6 +602,7 @@ Singleton {
             enabledTemplates: root.enabledTemplates,
             hiddenTrayIds: root.hiddenTrayIds,
             appLaunchCounts: root.appLaunchCounts,
+            desktopWidgets: root.desktopWidgets,
             qsTiles: root.qsTiles,
             topBarItems: root.topBarItems
         }, null, 2) + "\n";
@@ -560,6 +617,7 @@ Singleton {
 
     onDarkModeChanged: scheduleSave()
     onAppLaunchCountsChanged: scheduleSave()
+    onDesktopWidgetsChanged: scheduleSave()
     onLauncherSortByUsageChanged: scheduleSave()
     onUse24HourClockChanged: scheduleSave()
     onBatteryWarnThresholdChanged: scheduleSave()
@@ -605,7 +663,10 @@ Singleton {
         Quickshell.execDetached(["python3", Quickshell.shellPath("scripts/idle-manager.py")]);
     }
 
-    onDesktopWidgetsVisibleChanged: scheduleSave()
+    onDesktopWidgetsVisibleChanged: {
+        scheduleSave();
+        if (!desktopWidgetsVisible) editingDesktopWidgets = false;
+    }
     onPolkitEnabledChanged: scheduleSave()
     onIdleEnabledChanged: { scheduleSave(); idleSyncTimer.restart(); }
     onIdleLockSecChanged: { scheduleSave(); idleSyncTimer.restart(); }
