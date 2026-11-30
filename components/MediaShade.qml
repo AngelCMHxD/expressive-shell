@@ -17,6 +17,7 @@ PanelWindow {
     property bool morphStart: false
     property bool morphBehaviorsEnabled: false
     property int morphSlideDir: 1
+    property bool playerMenuOpen: false
     visible: windowVisible
 
     Timer {
@@ -76,6 +77,7 @@ PanelWindow {
             if (doMorph) morphBehaviorsEnabled = true;
             openTrigger.restart();
         } else {
+            mediaWin.playerMenuOpen = false;
             openTrigger.stop();
             if (ShellState.overlaysShareRegion("media", ShellState.activeOverlay)) {
                 morphOutTimer.restart();
@@ -286,8 +288,11 @@ PanelWindow {
             }
         }
 
-        // Absorb clicks inside the card
-        MouseArea { anchors.fill: parent }
+        // Absorb clicks inside the card (and dismiss player dropdown if open)
+        MouseArea {
+            anchors.fill: parent
+            onClicked: mediaWin.playerMenuOpen = false
+        }
 
         ParallelAnimation {
             id: mediaSlideAnim
@@ -309,28 +314,65 @@ PanelWindow {
             RowLayout {
                 Layout.fillWidth: true
 
-                Item {
-                    Layout.preferredWidth: 24
-                    Layout.preferredHeight: 24
+                // Player app icon + dropdown button to switch active MPRIS player
+                Rectangle {
+                    id: playerBtn
+                    Layout.preferredHeight: 30
+                    Layout.preferredWidth: playerBtnRow.implicitWidth + 12
+                    radius: 15
+                    color: mediaWin.playerMenuOpen
+                        ? Qt.rgba(1, 1, 1, 0.24)
+                        : (playerBtnM.containsMouse ? Qt.rgba(1, 1, 1, 0.16) : Qt.rgba(0, 0, 0, 0.22))
+                    border.width: 1
+                    border.color: mediaWin.playerMenuOpen ? Qt.rgba(1, 1, 1, 0.45) : Qt.rgba(1, 1, 1, 0.18)
+                    scale: playerBtnM.pressed ? 0.92 : 1.0
+                    Behavior on scale { SpringAnimation { spring: Motion.spatialSpring; damping: Motion.spatialDamping } }
+                    Behavior on color { ColorAnimation { duration: Motion.fast } }
 
-                    Image {
-                        id: appIconImg
-                        anchors.fill: parent
-                        visible: Media.playerIconSource.length > 0 && status === Image.Ready
-                        source: Media.playerIconSource
-                        sourceSize.width: 48
-                        sourceSize.height: 48
-                        smooth: true
-                        mipmap: true
+                    RowLayout {
+                        id: playerBtnRow
+                        anchors.centerIn: parent
+                        spacing: 4
+
+                        Item {
+                            Layout.preferredWidth: 20
+                            Layout.preferredHeight: 20
+
+                            Image {
+                                id: appIconImg
+                                anchors.fill: parent
+                                visible: Media.playerIconSource.length > 0 && status === Image.Ready
+                                source: Media.playerIconSource
+                                sourceSize.width: 40
+                                sourceSize.height: 40
+                                smooth: true
+                                mipmap: true
+                            }
+
+                            Text {
+                                anchors.centerIn: parent
+                                visible: !appIconImg.visible
+                                text: "󰎆"
+                                color: "#FFFFFF"
+                                font.family: Theme.fontMono
+                                font.pixelSize: 16
+                            }
+                        }
+
+                        Text {
+                            text: mediaWin.playerMenuOpen ? "󰅃" : "󰅀"
+                            color: Qt.rgba(1, 1, 1, 0.82)
+                            font.family: Theme.fontMono
+                            font.pixelSize: 12
+                        }
                     }
 
-                    Text {
-                        anchors.centerIn: parent
-                        visible: !appIconImg.visible
-                        text: "󰎆"
-                        color: "#FFFFFF"
-                        font.family: Theme.fontMono
-                        font.pixelSize: 19
+                    MouseArea {
+                        id: playerBtnM
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: mediaWin.playerMenuOpen = !mediaWin.playerMenuOpen
                     }
                 }
 
@@ -542,6 +584,139 @@ PanelWindow {
                     color: nextBtnM.containsMouse ? Qt.rgba(1, 1, 1, 0.16) : "transparent"
                     Text { anchors.centerIn: parent; text: "󰒭"; color: "#FFFFFF"; font.family: Theme.fontMono; font.pixelSize: 18 }
                     MouseArea { id: nextBtnM; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: Media.next() }
+                }
+            }
+        }
+
+        // Player selector dropdown menu
+        Rectangle {
+            id: playerDropdown
+            visible: opacity > 0.01
+            opacity: mediaWin.playerMenuOpen ? 1.0 : 0.0
+            scale: mediaWin.playerMenuOpen ? 1.0 : 0.92
+            transformOrigin: Item.TopLeft
+            anchors.left: parent.left
+            anchors.leftMargin: 18
+            anchors.top: parent.top
+            anchors.topMargin: 50
+            width: 248
+            height: Math.min(132, playerListCol.implicitHeight + 12)
+            radius: Theme.radiusMedium
+            color: Theme.alpha(Theme.surfaceContainerHigh, 0.96)
+            border.width: 1
+            border.color: Theme.glassBorder
+            clip: true
+            z: 30
+
+            Behavior on opacity { NumberAnimation { duration: Motion.fast; easing.type: Easing.OutQuad } }
+            Behavior on scale { SpringAnimation { spring: Motion.spatialSpring; damping: Motion.spatialDamping } }
+
+            MouseArea { anchors.fill: parent }
+
+            Flickable {
+                anchors.fill: parent
+                anchors.margins: 6
+                contentHeight: playerListCol.implicitHeight
+                clip: true
+
+                ColumnLayout {
+                    id: playerListCol
+                    width: parent.width
+                    spacing: 4
+
+                    Repeater {
+                        model: Media.players
+
+                        delegate: Rectangle {
+                            required property var modelData
+                            readonly property bool isSelected: modelData === Media.activePlayer
+                            readonly property string pIcon: Media.iconForPlayer(modelData)
+                            readonly property string pName: modelData.identity || modelData.desktopEntry || "Media Player"
+                            readonly property string pTrack: modelData.trackTitle || (modelData.isPlaying ? "Playing" : "Paused")
+
+                            Layout.fillWidth: true
+                            Layout.preferredHeight: 38
+                            radius: Theme.radiusSmall
+                            color: isSelected
+                                ? Theme.alpha(Theme.primaryContainer, 0.85)
+                                : (pRowM.containsMouse ? Theme.surfaceContainerHighest : "transparent")
+
+                            RowLayout {
+                                anchors.fill: parent
+                                anchors.leftMargin: 8
+                                anchors.rightMargin: 8
+                                spacing: 8
+
+                                Item {
+                                    Layout.preferredWidth: 18
+                                    Layout.preferredHeight: 18
+
+                                    Image {
+                                        id: rowIconImg
+                                        anchors.fill: parent
+                                        visible: pIcon.length > 0 && status === Image.Ready
+                                        source: pIcon
+                                        sourceSize.width: 36
+                                        sourceSize.height: 36
+                                        smooth: true
+                                        mipmap: true
+                                    }
+
+                                    Text {
+                                        anchors.centerIn: parent
+                                        visible: !rowIconImg.visible
+                                        text: "󰎆"
+                                        color: isSelected ? Theme.fgPrimaryContainer : Theme.fgSurface
+                                        font.family: Theme.fontMono
+                                        font.pixelSize: 15
+                                    }
+                                }
+
+                                ColumnLayout {
+                                    Layout.fillWidth: true
+                                    spacing: 0
+
+                                    Text {
+                                        Layout.fillWidth: true
+                                        elide: Text.ElideRight
+                                        text: pName
+                                        color: isSelected ? Theme.fgPrimaryContainer : Theme.fgSurface
+                                        font.family: Theme.fontSans
+                                        font.pixelSize: 11
+                                        font.weight: Font.DemiBold
+                                    }
+
+                                    Text {
+                                        Layout.fillWidth: true
+                                        elide: Text.ElideRight
+                                        text: pTrack
+                                        color: isSelected ? Theme.alpha(Theme.fgPrimaryContainer, 0.8) : Theme.fgSurfaceVariant
+                                        font.family: Theme.fontSans
+                                        font.pixelSize: 10
+                                    }
+                                }
+
+                                Text {
+                                    visible: isSelected
+                                    text: "󰄬"
+                                    color: Theme.primary
+                                    font.family: Theme.fontMono
+                                    font.pixelSize: 14
+                                }
+                            }
+
+                            MouseArea {
+                                id: pRowM
+                                anchors.fill: parent
+                                hoverEnabled: true
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: {
+                                    Media.selectPlayer(modelData);
+                                    mediaWin.playerMenuOpen = false;
+                                }
+                            }
+                        }
+                    }
                 }
             }
         }

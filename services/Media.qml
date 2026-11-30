@@ -6,13 +6,38 @@ import Quickshell.Services.Mpris
 Singleton {
     id: root
 
-    readonly property var activePlayer: {
-        const list = Mpris.players.values;
-        if (!list || list.length === 0) return null;
+    property var selectedPlayer: null
+    property var _lastPlayer: null
+
+    readonly property var players: Mpris.players.values || []
+    readonly property int playerCount: players.length
+
+    readonly property var _playingPlayer: {
+        const list = players;
+        if (!list) return null;
         for (let i = 0; i < list.length; i++) {
             if (list[i].isPlaying) return list[i];
         }
+        return null;
+    }
+
+    on_PlayingPlayerChanged: {
+        if (_playingPlayer) _lastPlayer = _playingPlayer;
+    }
+
+    readonly property var activePlayer: {
+        const list = players;
+        if (!list || list.length === 0) return null;
+        if (selectedPlayer && list.indexOf(selectedPlayer) !== -1) return selectedPlayer;
+        if (_playingPlayer) return _playingPlayer;
+        if (_lastPlayer && list.indexOf(_lastPlayer) !== -1) return _lastPlayer;
         return list[0];
+    }
+
+    function selectPlayer(player) {
+        selectedPlayer = player;
+        _lastPlayer = player;
+        syncPosition();
     }
 
     readonly property bool hasPlayer: activePlayer !== null
@@ -22,9 +47,9 @@ Singleton {
     readonly property string artUrl: activePlayer ? (activePlayer.trackArtUrl || "") : ""
     readonly property string playerIdentity: activePlayer ? (activePlayer.identity || "") : ""
     readonly property string playerDesktopEntry: activePlayer ? (activePlayer.desktopEntry || "") : ""
-    readonly property string playerIconSource: {
-        if (!activePlayer) return "";
-        const candidates = [playerDesktopEntry, playerIdentity];
+    function iconForPlayer(player) {
+        if (!player) return "";
+        const candidates = [player.desktopEntry || "", player.identity || ""];
         for (let i = 0; i < candidates.length; i++) {
             const raw = String(candidates[i] || "").trim();
             if (!raw) continue;
@@ -47,6 +72,8 @@ Singleton {
         }
         return "";
     }
+
+    readonly property string playerIconSource: iconForPlayer(activePlayer)
     readonly property real length: activePlayer ? activePlayer.length : 0
 
     property real livePosition: 0
