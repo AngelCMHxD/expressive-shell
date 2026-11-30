@@ -35,6 +35,12 @@ PanelWindow {
     property int viewMonth: new Date().getMonth() // 0..11
     property int selectedDay: -1
     property int slideDir: 1
+    property int daySlideDir: 1
+
+    // Snapshot used by the agenda so old events can swipe out before new ones swipe in
+    property int agendaYear: viewYear
+    property int agendaMonth: viewMonth
+    property int agendaDay: effectiveDay
 
     readonly property bool isViewingCurrentMonth: {
         const now = new Date();
@@ -47,17 +53,17 @@ PanelWindow {
         return -1;
     }
 
-    readonly property var activeDayEvents: effectiveDay > 0
-        ? CalendarEvents.eventsForDate(viewYear, viewMonth, effectiveDay)
+    readonly property var activeDayEvents: agendaDay > 0
+        ? CalendarEvents.eventsForDate(agendaYear, agendaMonth, agendaDay)
         : []
 
     readonly property string activeDayLabel: {
-        if (effectiveDay <= 0) return "";
+        if (agendaDay <= 0) return "";
         const now = new Date();
-        if (viewYear === now.getFullYear() && viewMonth === now.getMonth() && effectiveDay === now.getDate()) {
+        if (agendaYear === now.getFullYear() && agendaMonth === now.getMonth() && agendaDay === now.getDate()) {
             return "Today";
         }
-        return Qt.formatDate(new Date(viewYear, viewMonth, effectiveDay), "ddd, MMM d");
+        return Qt.formatDate(new Date(agendaYear, agendaMonth, agendaDay), "ddd, MMM d");
     }
 
     onIsOpenChanged: {
@@ -66,6 +72,11 @@ PanelWindow {
             viewYear = now.getFullYear();
             viewMonth = now.getMonth();
             selectedDay = -1;
+            agendaYear = viewYear;
+            agendaMonth = viewMonth;
+            agendaDay = effectiveDay;
+            agendaCol.opacity = 1.0;
+            agendaSlide.x = 0;
             card.state = "closed";
             windowVisible = true;
             openTrigger.restart();
@@ -102,6 +113,7 @@ PanelWindow {
 
     function stepMonth(delta) {
         slideDir = delta >= 0 ? 1 : -1;
+        daySlideDir = slideDir;
         let m = viewMonth + delta;
         let y = viewYear;
         if (m < 0) { m = 11; y -= 1; }
@@ -110,6 +122,7 @@ PanelWindow {
         viewYear = y;
         viewMonth = m;
         monthSlideAnim.restart();
+        agendaSlideAnim.restart();
     }
 
     function jumpToToday() {
@@ -117,10 +130,21 @@ PanelWindow {
         const curVal = viewYear * 12 + viewMonth;
         const nowVal = now.getFullYear() * 12 + now.getMonth();
         slideDir = nowVal >= curVal ? 1 : -1;
+        daySlideDir = slideDir;
         selectedDay = -1;
         viewYear = now.getFullYear();
         viewMonth = now.getMonth();
         monthSlideAnim.restart();
+        agendaSlideAnim.restart();
+    }
+
+    function selectDay(day) {
+        const prev = effectiveDay;
+        const next = (selectedDay === day) ? -1 : day;
+        const target = next > 0 ? next : (isViewingCurrentMonth ? new Date().getDate() : -1);
+        daySlideDir = (prev > 0 && target > 0 && target !== prev) ? (target > prev ? 1 : -1) : 1;
+        selectedDay = next;
+        agendaSlideAnim.restart();
     }
 
     // Click outside to close
@@ -220,7 +244,6 @@ PanelWindow {
                 spacing: 8
 
                 ColumnLayout {
-                    Layout.fillWidth: true
                     spacing: 1
 
                     Text {
@@ -240,14 +263,20 @@ PanelWindow {
                     }
                 }
 
-                // Jump back to Today pill
+                Item { Layout.fillWidth: true }
+
+                // Jump back to Today pill (flush right, with pop-in/out animation)
                 Rectangle {
-                    visible: !calWin.isViewingCurrentMonth
+                    readonly property bool shown: !calWin.isViewingCurrentMonth
+                    visible: opacity > 0.01
+                    opacity: shown ? 1.0 : 0.0
+                    Layout.alignment: Qt.AlignRight | Qt.AlignVCenter
                     Layout.preferredHeight: 26
                     Layout.preferredWidth: todayTxt.implicitWidth + 18
                     radius: 13
                     color: todayBtnM.containsMouse ? Theme.primary : Theme.primaryContainer
-                    scale: todayBtnM.pressed ? 0.92 : 1.0
+                    scale: shown ? (todayBtnM.pressed ? 0.92 : 1.0) : 0.72
+                    Behavior on opacity { NumberAnimation { duration: Motion.fast; easing.type: Easing.OutQuad } }
                     Behavior on scale { SpringAnimation { spring: Motion.spatialSpring; damping: Motion.spatialDamping } }
                     Behavior on color { ColorAnimation { duration: Motion.fast } }
 
@@ -264,6 +293,7 @@ PanelWindow {
                     MouseArea {
                         id: todayBtnM
                         anchors.fill: parent
+                        enabled: parent.shown
                         hoverEnabled: true
                         cursorShape: Qt.PointingHandCursor
                         onClicked: calWin.jumpToToday()
@@ -359,8 +389,46 @@ PanelWindow {
                     }
                 }
 
+                // Sliding selection pill that glides smoothly to the newly selected day
+                Rectangle {
+                    id: selectionPill
+                    z: 0
+
+                    readonly property int targetDay: calWin.effectiveDay
+                    readonly property int targetIdx: {
+                        if (targetDay <= 0) return -1;
+                        const cells = calWin.calendarCells;
+                        for (let i = 0; i < cells.length; i++) {
+                            if (cells[i].inMonth && cells[i].day === targetDay) return i;
+                        }
+                        return -1;
+                    }
+                    readonly property var targetCell: targetIdx >= 0 ? dayRepeater.itemAt(targetIdx) : null
+                    readonly property bool isTodayTarget: targetIdx >= 0 && calWin.calendarCells[targetIdx].isToday
+
+                    visible: targetCell !== null && calWin.selectedDay > 0 && !isTodayTarget
+                    width: 32
+                    height: 32
+                    radius: 11
+                    color: Theme.primaryContainer
+                    opacity: visible ? 1.0 : 0.0
+                    x: targetCell ? (targetCell.x + (targetCell.width - width) / 2) : 0
+                    y: targetCell ? (targetCell.y + (targetCell.height - height) / 2) : 0
+
+                    Behavior on x {
+                        enabled: card.state === "open"
+                        SpringAnimation { spring: Motion.morphSpring; damping: Motion.morphDamping; epsilon: 0.3 }
+                    }
+                    Behavior on y {
+                        enabled: card.state === "open"
+                        SpringAnimation { spring: Motion.morphSpring; damping: Motion.morphDamping; epsilon: 0.3 }
+                    }
+                    Behavior on opacity { NumberAnimation { duration: Motion.fast } }
+                }
+
                 GridLayout {
                     id: dayGrid
+                    z: 1
                     anchors.left: parent.left
                     anchors.right: parent.right
                     columns: 7
@@ -369,6 +437,7 @@ PanelWindow {
                     transform: Translate { id: gridSlide; x: 0 }
 
                     Repeater {
+                        id: dayRepeater
                         model: calWin.calendarCells
 
                         delegate: Item {
@@ -385,17 +454,14 @@ PanelWindow {
                                 anchors.centerIn: parent
                                 width: 32
                                 height: 32
-                                radius: modelData.isToday ? 16 : (dayCell.isSelected ? 11 : 16)
+                                radius: modelData.isToday ? 16 : 16
                                 color: modelData.isToday
                                     ? Theme.primary
-                                    : (dayCell.isSelected
-                                        ? Theme.primaryContainer
-                                        : (dayM.containsMouse ? Theme.surfaceContainerHighest : "transparent"))
+                                    : (dayM.containsMouse && !dayCell.isSelected ? Theme.surfaceContainerHighest : "transparent")
                                 scale: dayM.pressed ? 0.88 : (dayM.containsMouse ? 1.08 : 1.0)
 
                                 Behavior on scale { SpringAnimation { spring: Motion.spatialSpring; damping: Motion.spatialDamping } }
                                 Behavior on color { ColorAnimation { duration: Motion.fast } }
-                                Behavior on radius { SpringAnimation { spring: Motion.morphSpring; damping: Motion.morphDamping } }
 
                                 Text {
                                     anchors.centerIn: parent
@@ -441,7 +507,7 @@ PanelWindow {
                                     cursorShape: Qt.PointingHandCursor
                                     onClicked: {
                                         if (modelData.inMonth) {
-                                            calWin.selectedDay = (calWin.selectedDay === modelData.day) ? -1 : modelData.day;
+                                            calWin.selectDay(modelData.day);
                                         } else {
                                             calWin.stepMonth(modelData.day > 15 ? -1 : 1);
                                         }
@@ -462,19 +528,29 @@ PanelWindow {
                 color: Theme.glassBorder
             }
 
-            // Agenda header (selected day + sync/refresh button)
+            // Agenda header (date label animates with events; reload button stays stationary)
             RowLayout {
                 visible: CalendarEvents.status === "ok"
                 Layout.fillWidth: true
                 spacing: 6
 
-                Text {
+                Item {
                     Layout.fillWidth: true
-                    text: calWin.activeDayLabel ? (calWin.activeDayLabel + " · Agenda") : "Agenda"
-                    color: Theme.fgSurfaceVariant
-                    font.family: Theme.fontSans
-                    font.pixelSize: 11
-                    font.weight: Font.DemiBold
+                    Layout.preferredHeight: agendaDateTxt.implicitHeight
+                    clip: true
+
+                    Text {
+                        id: agendaDateTxt
+                        width: parent.width
+                        text: calWin.activeDayLabel ? (calWin.activeDayLabel + " · Agenda") : "Agenda"
+                        color: Theme.fgSurfaceVariant
+                        font.family: Theme.fontSans
+                        font.pixelSize: 11
+                        font.weight: Font.DemiBold
+                        elide: Text.ElideRight
+                        opacity: agendaCol.opacity
+                        transform: Translate { x: agendaSlide.x }
+                    }
                 }
 
                 Rectangle {
@@ -499,66 +575,129 @@ PanelWindow {
                 }
             }
 
-            // Empty agenda text when signed in but day has no events
-            Text {
-                visible: CalendarEvents.status === "ok" && calWin.activeDayEvents.length === 0
+            // Animated event list (slides out then slides in when switching days)
+            Item {
+                visible: CalendarEvents.status === "ok"
                 Layout.fillWidth: true
-                text: "No events scheduled"
-                color: Theme.fgSurfaceVariant
-                font.family: Theme.fontSans
-                font.pixelSize: 11
-            }
+                Layout.preferredHeight: agendaCol.implicitHeight
+                clip: true
 
-            // Event list for the selected day
-            ColumnLayout {
-                visible: calWin.activeDayEvents.length > 0
-                Layout.fillWidth: true
-                spacing: 5
+                SequentialAnimation {
+                    id: agendaSlideAnim
 
-                Repeater {
-                    model: calWin.activeDayEvents.slice(0, 5)
+                    ParallelAnimation {
+                        NumberAnimation {
+                            target: agendaSlide
+                            property: "x"
+                            to: -calWin.daySlideDir * 24
+                            duration: 110
+                            easing.type: Easing.InCubic
+                        }
+                        NumberAnimation {
+                            target: agendaCol
+                            property: "opacity"
+                            to: 0.0
+                            duration: 100
+                            easing.type: Easing.InQuad
+                        }
+                    }
 
-                    delegate: Rectangle {
-                        required property var modelData
+                    ScriptAction {
+                        script: {
+                            calWin.agendaYear = calWin.viewYear;
+                            calWin.agendaMonth = calWin.viewMonth;
+                            calWin.agendaDay = calWin.effectiveDay;
+                            agendaSlide.x = calWin.daySlideDir * 24;
+                        }
+                    }
+
+                    ParallelAnimation {
+                        NumberAnimation {
+                            target: agendaSlide
+                            property: "x"
+                            to: 0
+                            duration: 170
+                            easing.type: Easing.OutCubic
+                        }
+                        NumberAnimation {
+                            target: agendaCol
+                            property: "opacity"
+                            to: 1.0
+                            duration: 160
+                            easing.type: Easing.OutQuad
+                        }
+                    }
+                }
+
+                ColumnLayout {
+                    id: agendaCol
+                    anchors.left: parent.left
+                    anchors.right: parent.right
+                    spacing: 8
+                    transform: Translate { id: agendaSlide; x: 0 }
+
+                    // Empty agenda text when signed in but day has no events
+                    Text {
+                        visible: calWin.activeDayEvents.length === 0
                         Layout.fillWidth: true
-                        Layout.preferredHeight: evCol.implicitHeight + 12
-                        radius: 12
-                        color: Theme.surfaceContainerHigh
+                        text: "No events scheduled"
+                        color: Theme.fgSurfaceVariant
+                        font.family: Theme.fontSans
+                        font.pixelSize: 11
+                    }
 
-                        RowLayout {
-                            anchors.fill: parent
-                            anchors.margins: 8
-                            spacing: 8
+                    // Event list for the selected day
+                    ColumnLayout {
+                        visible: calWin.activeDayEvents.length > 0
+                        Layout.fillWidth: true
+                        spacing: 5
 
-                            Rectangle {
-                                Layout.preferredWidth: 3
-                                Layout.fillHeight: true
-                                radius: 2
-                                color: modelData.color || Theme.primary
-                            }
+                        Repeater {
+                            model: calWin.activeDayEvents.slice(0, 5)
 
-                            ColumnLayout {
-                                id: evCol
+                            delegate: Rectangle {
+                                required property var modelData
                                 Layout.fillWidth: true
-                                spacing: 1
+                                Layout.preferredHeight: evCol.implicitHeight + 12
+                                radius: 12
+                                color: Theme.surfaceContainerHigh
 
-                                Text {
-                                    Layout.fillWidth: true
-                                    elide: Text.ElideRight
-                                    text: modelData.title
-                                    color: Theme.fgSurface
-                                    font.family: Theme.fontSans
-                                    font.pixelSize: 11
-                                    font.weight: Font.DemiBold
-                                }
+                                RowLayout {
+                                    anchors.fill: parent
+                                    anchors.margins: 8
+                                    spacing: 8
 
-                                Text {
-                                    Layout.fillWidth: true
-                                    elide: Text.ElideRight
-                                    text: modelData.time + (modelData.location ? (" · " + modelData.location) : "")
-                                    color: Theme.fgSurfaceVariant
-                                    font.family: Theme.fontSans
-                                    font.pixelSize: 10
+                                    Rectangle {
+                                        Layout.preferredWidth: 3
+                                        Layout.fillHeight: true
+                                        radius: 2
+                                        color: modelData.color || Theme.primary
+                                    }
+
+                                    ColumnLayout {
+                                        id: evCol
+                                        Layout.fillWidth: true
+                                        spacing: 1
+
+                                        Text {
+                                            Layout.fillWidth: true
+                                            elide: Text.ElideRight
+                                            text: modelData.title
+                                            color: Theme.fgSurface
+                                            font.family: Theme.fontSans
+                                            font.pixelSize: 11
+                                            font.weight: Font.DemiBold
+                                        }
+
+                                        Text {
+                                            Layout.fillWidth: true
+                                            elide: Text.ElideRight
+                                            text: modelData.time + (modelData.location ? (" · " + modelData.location) : "")
+                                            color: Theme.fgSurfaceVariant
+                                            font.family: Theme.fontSans
+                                            font.pixelSize: 10
+                                        }
+                                    }
                                 }
                             }
                         }
