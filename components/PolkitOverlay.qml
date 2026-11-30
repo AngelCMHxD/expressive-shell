@@ -18,9 +18,27 @@ Scope {
     readonly property var flow: agent.flow
     readonly property bool isActive: agent.isActive && flow !== null
 
+    onIsActiveChanged: {
+        if (isActive) {
+            closeAnim.stop();
+            pwInput.text = "";
+            backdrop.opacity = 0.0;
+            card.scale = 0.88;
+            card.opacity = 0.0;
+            polkitWin.windowVisible = true;
+            openAnim.restart();
+            focusTimer.restart();
+        } else {
+            openAnim.stop();
+            focusTimer.stop();
+            if (polkitWin.windowVisible) closeAnim.restart();
+        }
+    }
+
     PanelWindow {
         id: polkitWin
-        visible: polkitScope.isActive
+        property bool windowVisible: false
+        visible: windowVisible
 
         anchors {
             top: true
@@ -36,16 +54,6 @@ Scope {
         WlrLayershell.layer: WlrLayer.Overlay
         WlrLayershell.keyboardFocus: polkitScope.isActive ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
 
-        onVisibleChanged: {
-            if (visible) {
-                pwInput.text = "";
-                card.scale = 0.88;
-                card.opacity = 0.0;
-                openAnim.restart();
-                focusTimer.restart();
-            }
-        }
-
         Timer {
             id: focusTimer
             interval: 40
@@ -54,14 +62,31 @@ Scope {
 
         ParallelAnimation {
             id: openAnim
+            NumberAnimation { target: backdrop; property: "opacity"; from: 0.0; to: 1.0; duration: 150; easing.type: Easing.OutQuad }
             NumberAnimation { target: card; property: "opacity"; from: 0.0; to: 1.0; duration: 150; easing.type: Easing.OutQuad }
             SpringAnimation { target: card; property: "scale"; from: 0.88; to: 1.0; spring: 8.5; damping: 0.45; epsilon: 0.004 }
         }
 
+        SequentialAnimation {
+            id: closeAnim
+            ParallelAnimation {
+                NumberAnimation { target: backdrop; property: "opacity"; to: 0.0; duration: 130; easing.type: Easing.OutQuad }
+                NumberAnimation { target: card; property: "opacity"; to: 0.0; duration: 120; easing.type: Easing.OutQuad }
+                NumberAnimation { target: card; property: "scale"; to: 0.86; duration: 130; easing.type: Easing.InCubic }
+            }
+            ScriptAction {
+                script: {
+                    if (!polkitScope.isActive) polkitWin.windowVisible = false;
+                }
+            }
+        }
+
         // Soft backdrop scrim
         Rectangle {
+            id: backdrop
             anchors.fill: parent
             color: Qt.rgba(0, 0, 0, 0.46)
+            opacity: 0.0
             MouseArea {
                 anchors.fill: parent
                 onClicked: {
