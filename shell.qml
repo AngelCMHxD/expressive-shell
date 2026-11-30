@@ -104,6 +104,25 @@ ShellRoot {
     IpcHandler {
         target: "shell"
 
+        function help(): string {
+            return [
+                "qs ipc call shell <command> [arg]",
+                "",
+                "Commands:",
+                "  help                         Show this help message",
+                "  lock                         Lock the session",
+                "  toggle <target>              Toggle an overlay or setting:",
+                "                                 launcher, clipboard, wallpapers, quicksettings,",
+                "                                 notifications, calendar, keyboard, media,",
+                "                                 session, screenshot, sysmon, theme, widgets, awww",
+                "  nextWallpaper                Switch to the next random wallpaper",
+                "  cycleDock                    Cycle dock mode (always -> popup -> off)",
+                "  setDock <always|popup|off>   Set dock mode explicitly",
+                "  testNotification             Send a test notification toast",
+                "  pushMockNotification <json>  Push a custom JSON notification"
+            ].join("\n");
+        }
+
         function lock(): string {
             ShellState.lock();
             return "locked";
@@ -111,6 +130,9 @@ ShellRoot {
 
         function toggle(name: string): string {
             const key = String(name || "").toLowerCase().trim();
+            if (key === "help" || key === "") {
+                return help();
+            }
             if (key === "screenshot") {
                 if (!ShellState.hasGrim) {
                     Notifications.pushMock(JSON.stringify({

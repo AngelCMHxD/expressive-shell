@@ -53,6 +53,11 @@ PanelWindow {
     property bool hasCliphist: true
     property var rawEntries: []
     property string query: ""
+    property int selectedIdx: 0
+    property real lastMouseX: -1
+    property real lastMouseY: -1
+
+    onQueryChanged: selectedIdx = 0
 
     readonly property var filteredEntries: {
         const q = query.trim().toLowerCase();
@@ -119,12 +124,16 @@ PanelWindow {
         if (isOpen) {
             closeHideTimer.stop();
             query = "";
+            selectedIdx = 0;
+            lastMouseX = -1;
+            lastMouseY = -1;
             clipSearch.text = "";
             hasCliphist = true;
             _buf = [];
             listProc.running = true;
             card.state = "closed";
             windowVisible = true;
+            clipList.positionViewAtBeginning();
             openTrigger.restart();
         } else {
             openTrigger.stop();
@@ -281,9 +290,26 @@ PanelWindow {
                         clip: true
                         onTextChanged: clipWin.query = text
                         Keys.onEscapePressed: ShellState.closeOverlay()
-                        Keys.onReturnPressed: {
-                            if (clipWin.filteredEntries.length > 0) clipWin.pickEntry(clipWin.filteredEntries[0]);
+                        Keys.onDownPressed: {
+                            if (clipWin.selectedIdx + 1 < clipWin.filteredEntries.length) {
+                                clipWin.selectedIdx++;
+                                clipList.positionViewAtIndex(clipWin.selectedIdx, ListView.Contain);
+                            }
                         }
+                        Keys.onUpPressed: {
+                            if (clipWin.selectedIdx > 0) {
+                                clipWin.selectedIdx--;
+                                clipList.positionViewAtIndex(clipWin.selectedIdx, ListView.Contain);
+                            }
+                        }
+                        Keys.onReturnPressed: {
+                            const list = clipWin.filteredEntries;
+                            if (list.length > 0) {
+                                const idx = Math.max(0, Math.min(clipWin.selectedIdx, list.length - 1));
+                                clipWin.pickEntry(list[idx]);
+                            }
+                        }
+                        Keys.onEnterPressed: Keys.returnPressed(event)
 
                         Text {
                             anchors.verticalCenter: parent.verticalCenter
@@ -334,6 +360,7 @@ PanelWindow {
 
             // Clipboard entries list
             ListView {
+                id: clipList
                 visible: clipWin.hasCliphist
                 Layout.fillWidth: true
                 Layout.fillHeight: true
@@ -343,13 +370,18 @@ PanelWindow {
                 boundsBehavior: Flickable.StopAtBounds
 
                 delegate: Rectangle {
+                    id: clipRow
                     required property var modelData
+                    required property int index
+                    readonly property bool isSelected: index === clipWin.selectedIdx
                     readonly property bool showImg: Boolean(modelData.isImage && modelData.imagePath)
                     width: ListView.view.width
                     implicitHeight: showImg ? 116 : Math.min(64, entryTxt.implicitHeight + 20)
                     height: implicitHeight
                     radius: Theme.radiusMedium
-                    color: itemM.containsMouse ? Theme.primaryContainer : Theme.surfaceContainerHigh
+                    color: isSelected
+                        ? Theme.primaryContainer
+                        : (itemM.containsMouse ? Theme.surfaceContainerHighest : Theme.surfaceContainerHigh)
 
                     Behavior on color { ColorAnimation { duration: Motion.fast } }
 
@@ -382,7 +414,7 @@ PanelWindow {
                             wrapMode: Text.WordWrap
                             maximumLineCount: 3
                             elide: Text.ElideRight
-                            color: itemM.containsMouse ? Theme.fgPrimaryContainer : Theme.fgSurfaceVariant
+                            color: clipRow.isSelected ? Theme.fgPrimaryContainer : Theme.fgSurfaceVariant
                             font.family: Theme.fontSans
                             font.pixelSize: 10
                         }
@@ -400,7 +432,7 @@ PanelWindow {
                         wrapMode: Text.WrapAnywhere
                         maximumLineCount: 2
                         elide: Text.ElideRight
-                        color: itemM.containsMouse ? Theme.fgPrimaryContainer : Theme.fgSurface
+                        color: clipRow.isSelected ? Theme.fgPrimaryContainer : Theme.fgSurface
                         font.family: Theme.fontSans
                         font.pixelSize: 12
                     }
@@ -410,6 +442,19 @@ PanelWindow {
                         anchors.fill: parent
                         hoverEnabled: true
                         cursorShape: Qt.PointingHandCursor
+                        onPositionChanged: mouse => {
+                            const pt = mapToItem(null, mouse.x, mouse.y);
+                            if (clipWin.lastMouseX < 0) {
+                                clipWin.lastMouseX = pt.x;
+                                clipWin.lastMouseY = pt.y;
+                                return;
+                            }
+                            if (Math.abs(pt.x - clipWin.lastMouseX) > 1.5 || Math.abs(pt.y - clipWin.lastMouseY) > 1.5) {
+                                clipWin.lastMouseX = pt.x;
+                                clipWin.lastMouseY = pt.y;
+                                clipWin.selectedIdx = clipRow.index;
+                            }
+                        }
                         onClicked: clipWin.pickEntry(modelData)
                     }
                 }
