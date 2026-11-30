@@ -17,6 +17,10 @@ Singleton {
     property real cpuPercent: 0
     property int cpuTempC: 0
     property bool hasCpuTemp: false
+    property int gpuPercent: 0
+    property bool hasGpu: false
+    property int gpuTempC: 0
+    property bool hasGpuTemp: false
     property real memUsedGiB: 0
     property real memTotalGiB: 0
     property int memPercent: 0
@@ -34,6 +38,8 @@ Singleton {
     readonly property int maxSamples: 60
     property var cpuHistory: []
     property var tempHistory: []
+    property var gpuHistory: []
+    property var gpuTempHistory: []
     property var memHistory: []
     property var rxHistory: []
     property var txHistory: []
@@ -134,6 +140,13 @@ Singleton {
             "for key in ('k10temp', 'coretemp', 'zenpower', 'cpu_thermal', 'acpitz'):\n" +
             "    if key in temps:\n" +
             "        temp_c = temps[key]; break\n" +
+            "# GPU busy percent & temp\n" +
+            "gpu_pct = -1\n" +
+            "for g in sorted(glob.glob('/sys/class/drm/card*/device/gpu_busy_percent')):\n" +
+            "    try:\n" +
+            "        gpu_pct = int(open(g).read().strip()); break\n" +
+            "    except Exception: pass\n" +
+            "gpu_temp = temps.get('amdgpu', -1)\n" +
             "# Meminfo\n" +
             "mem = {}\n" +
             "try:\n" +
@@ -185,6 +198,7 @@ Singleton {
             "except Exception: pass\n" +
             "print(json.dumps({\n" +
             "    'ct': cpu_total, 'ci': cpu_idle, 'temp': temp_c,\n" +
+            "    'gp': gpu_pct, 'gt': gpu_temp,\n" +
             "    'mu': round(mu / 1048576, 1), 'mt': round(mt / 1048576, 1),\n" +
             "    'mp': round((mu / mt) * 100) if mt else 0,\n" +
             "    'su': round(su / 1048576, 1), 'st': round(st / 1048576, 1),\n" +
@@ -208,6 +222,10 @@ Singleton {
 
                     root.hasCpuTemp = d.temp >= 0;
                     if (d.temp >= 0) root.cpuTempC = d.temp;
+                    root.hasGpu = d.gp >= 0;
+                    if (d.gp >= 0) root.gpuPercent = d.gp;
+                    root.hasGpuTemp = d.gt >= 0;
+                    if (d.gt >= 0) root.gpuTempC = d.gt;
 
                     root.memUsedGiB = d.mu;
                     root.memTotalGiB = d.mt;
@@ -231,6 +249,8 @@ Singleton {
 
                     root.cpuHistory = root._pushSample(root.cpuHistory, root.cpuPercent);
                     root.tempHistory = root._pushSample(root.tempHistory, root.hasCpuTemp ? root.cpuTempC : 0);
+                    root.gpuHistory = root._pushSample(root.gpuHistory, root.hasGpu ? root.gpuPercent : 0);
+                    root.gpuTempHistory = root._pushSample(root.gpuTempHistory, root.hasGpuTemp ? root.gpuTempC : 0);
                     root.memHistory = root._pushSample(root.memHistory, root.memPercent);
                     root.rxHistory = root._pushSample(root.rxHistory, root.netRxKBps);
                     root.txHistory = root._pushSample(root.txHistory, root.netTxKBps);

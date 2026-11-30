@@ -267,46 +267,97 @@ ColumnLayout {
     }
 
     // =========================================================================
-    // Row 2: Network
+    // Row 2: GPU (under CPU) + Network (half width)
     // =========================================================================
-    MonitorCard {
-        title: "Network"
+    RowLayout {
+        Layout.fillWidth: true
+        spacing: 10
 
-        SparkChart {
-            Layout.preferredHeight: 68
-            seriesA: SystemMonitor.rxHistory
-            seriesB: SystemMonitor.txHistory
-            colorA: Theme.tertiary
-            colorB: Theme.primary
-            autoScale: true
-            fillB: true
-        }
+        MonitorCard {
+            title: "GPU"
+            Layout.fillWidth: true
+            Layout.preferredWidth: 1
 
-        RowLayout {
-            Layout.alignment: Qt.AlignHCenter
-            spacing: 16
-
-            RowLayout {
-                spacing: 4
-                Text { text: "󰇚"; color: Theme.tertiary; font.family: Theme.fontMono; font.pixelSize: 12 }
-                Text {
-                    text: SystemMonitor.formatRate(SystemMonitor.netRxKBps)
-                    color: Theme.tertiary
-                    font.family: Theme.fontSans
-                    font.pixelSize: 11
-                    font.weight: Font.Medium
-                }
+            SparkChart {
+                seriesA: SystemMonitor.gpuHistory
+                seriesB: SystemMonitor.hasGpuTemp ? SystemMonitor.gpuTempHistory : []
+                colorA: Theme.secondary
+                colorB: Theme.error
+                maxValue: 105
+                fillB: true
             }
 
             RowLayout {
-                spacing: 4
-                Text { text: "󰕒"; color: Theme.primary; font.family: Theme.fontMono; font.pixelSize: 12 }
-                Text {
-                    text: SystemMonitor.formatRate(SystemMonitor.netTxKBps)
-                    color: Theme.primary
-                    font.family: Theme.fontSans
-                    font.pixelSize: 11
-                    font.weight: Font.Medium
+                Layout.alignment: Qt.AlignHCenter
+                spacing: 12
+
+                RowLayout {
+                    spacing: 4
+                    Text { text: "󰢮"; color: Theme.secondary; font.family: Theme.fontMono; font.pixelSize: 12 }
+                    Text {
+                        text: SystemMonitor.hasGpu ? (SystemMonitor.gpuPercent + "%") : "N/A"
+                        color: Theme.secondary
+                        font.family: Theme.fontSans
+                        font.pixelSize: 11
+                        font.weight: Font.Medium
+                    }
+                }
+
+                RowLayout {
+                    visible: SystemMonitor.hasGpuTemp
+                    spacing: 4
+                    Text { text: "󰈸"; color: Theme.error; font.family: Theme.fontMono; font.pixelSize: 12 }
+                    Text {
+                        text: SystemMonitor.gpuTempC + "°C"
+                        color: Theme.error
+                        font.family: Theme.fontSans
+                        font.pixelSize: 11
+                        font.weight: Font.Medium
+                    }
+                }
+            }
+        }
+
+        MonitorCard {
+            title: "Network"
+            Layout.fillWidth: true
+            Layout.preferredWidth: 1
+
+            SparkChart {
+                seriesA: SystemMonitor.rxHistory
+                seriesB: SystemMonitor.txHistory
+                colorA: Theme.tertiary
+                colorB: Theme.primary
+                autoScale: true
+                fillB: true
+            }
+
+            RowLayout {
+                Layout.alignment: Qt.AlignHCenter
+                spacing: 10
+
+                RowLayout {
+                    spacing: 3
+                    Text { text: "󰇚"; color: Theme.tertiary; font.family: Theme.fontMono; font.pixelSize: 11 }
+                    Text {
+                        text: SystemMonitor.formatRate(SystemMonitor.netRxKBps)
+                        color: Theme.tertiary
+                        font.family: Theme.fontSans
+                        font.pixelSize: 10
+                        font.weight: Font.Medium
+                    }
+                }
+
+                RowLayout {
+                    spacing: 3
+                    Text { text: "󰕒"; color: Theme.primary; font.family: Theme.fontMono; font.pixelSize: 11 }
+                    Text {
+                        text: SystemMonitor.formatRate(SystemMonitor.netTxKBps)
+                        color: Theme.primary
+                        font.family: Theme.fontSans
+                        font.pixelSize: 10
+                        font.weight: Font.Medium
+                    }
                 }
             }
         }
@@ -341,6 +392,12 @@ ColumnLayout {
             Layout.fillHeight: true
 
             InfoRow { icon: "󰓅"; label: "CPU Load"; value: SystemMonitor.loadAvg }
+            InfoRow {
+                visible: SystemMonitor.hasGpu
+                icon: "󰢮"
+                label: "GPU Load"
+                value: SystemMonitor.gpuPercent + "%" + (SystemMonitor.hasGpuTemp ? (" · " + SystemMonitor.gpuTempC + "°C") : "")
+            }
             InfoRow { icon: "󰍛"; label: "RAM"; value: SystemMonitor.memUsedGiB.toFixed(1) + " / " + SystemMonitor.memTotalGiB.toFixed(1) + " GiB" }
             InfoRow { icon: "󰯍"; label: "Swap"; value: SystemMonitor.swapUsedGiB.toFixed(1) + " / " + SystemMonitor.swapTotalGiB.toFixed(1) + " GiB" }
             InfoRow { icon: "󰋊"; label: "/"; value: SystemMonitor.diskUsedGB.toFixed(1) + " / " + SystemMonitor.diskTotalGB.toFixed(1) + " GB (" + SystemMonitor.diskPercent + "%)" }
