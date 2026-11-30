@@ -4,6 +4,7 @@ import QtQuick.Controls
 import Quickshell
 import Quickshell.Io
 import Quickshell.Wayland
+import Quickshell.Widgets
 import "../theme"
 
 // M3 Expressive Clipboard History Popup (backed by cliphist + wl-copy)
@@ -61,23 +62,51 @@ PanelWindow {
 
     property var _buf: []
 
+    readonly property string thumbDir: (Quickshell.env("XDG_RUNTIME_DIR") || "/tmp") + "/expressive-cliphist"
+
     Process {
         id: listProc
-        command: ["sh", "-c", "command -v cliphist >/dev/null 2>&1 || { echo '__MISSING__'; exit 0; }; cliphist list | head -n 60"]
+        command: [
+            "python3", "-c",
+            "import json, os, re, shutil, subprocess, sys\n" +
+            "if not shutil.which('cliphist'):\n" +
+            "    print('__MISSING__'); sys.exit(0)\n" +
+            "tdir = sys.argv[1]\n" +
+            "os.makedirs(tdir, exist_ok=True)\n" +
+            "out = subprocess.check_output(['cliphist', 'list'], text=True, errors='replace').splitlines()[:60]\n" +
+            "pat = re.compile(r'^\\[\\[\\s*binary data\\s+.*?\\b(png|jpe?g|webp|gif|bmp)\\b(.*?)\\]\\]$', re.I)\n" +
+            "for line in out:\n" +
+            "    if '\\t' not in line: continue\n" +
+            "    eid, prev = line.split('\\t', 1)\n" +
+            "    prev = prev.strip()\n" +
+            "    m = pat.match(prev)\n" +
+            "    is_img = bool(m)\n" +
+            "    img_path = ''\n" +
+            "    mime = ''\n" +
+            "    if m:\n" +
+            "        ext = m.group(1).lower()\n" +
+            "        mime = 'image/' + ('jpeg' if ext == 'jpg' else ext)\n" +
+            "        fp = os.path.join(tdir, f'{eid}.{ext}')\n" +
+            "        if not os.path.exists(fp):\n" +
+            "            try:\n" +
+            "                data = subprocess.check_output(['cliphist', 'decode', eid])\n" +
+            "                with open(fp, 'wb') as f: f.write(data)\n" +
+            "            except Exception:\n" +
+            "                fp = ''\n" +
+            "        if fp and os.path.exists(fp): img_path = 'file://' + fp\n" +
+            "    print(json.dumps({'id': eid, 'preview': prev, 'isImage': is_img, 'imagePath': img_path, 'mime': mime}))",
+            clipWin.thumbDir
+        ]
         stdout: SplitParser {
             onRead: line => {
                 if (line === "__MISSING__") {
                     clipWin.hasCliphist = false;
                     return;
                 }
-                const tab = line.indexOf("\t");
-                if (tab > 0) {
-                    clipWin._buf.push({
-                        raw: line,
-                        id: line.slice(0, tab),
-                        preview: line.slice(tab + 1).trim()
-                    });
-                }
+                if (!line || !line.trim()) return;
+                try {
+                    clipWin._buf.push(JSON.parse(line));
+                } catch (e) {}
             }
         }
         onExited: {
@@ -106,7 +135,11 @@ PanelWindow {
 
     function pickEntry(entry) {
         if (!entry) return;
-        Quickshell.execDetached(["sh", "-c", "printf '%s' \"$1\" | cliphist decode | wl-copy", "_", entry.raw]);
+        if (entry.isImage && entry.mime) {
+            Quickshell.execDetached(["sh", "-c", "cliphist decode \"$1\" | wl-copy --type \"$2\"", "_", entry.id, entry.mime]);
+        } else {
+            Quickshell.execDetached(["sh", "-c", "cliphist decode \"$1\" | wl-copy", "_", entry.id]);
+        }
         ShellState.closeOverlay();
     }
 
@@ -311,16 +344,54 @@ PanelWindow {
 
                 delegate: Rectangle {
                     required property var modelData
+                    readonly property bool showImg: Boolean(modelData.isImage && modelData.imagePath)
                     width: ListView.view.width
-                    implicitHeight: Math.min(64, entryTxt.implicitHeight + 20)
+                    implicitHeight: showImg ? 116 : Math.min(64, entryTxt.implicitHeight + 20)
                     height: implicitHeight
                     radius: Theme.radiusMedium
                     color: itemM.containsMouse ? Theme.primaryContainer : Theme.surfaceContainerHigh
 
                     Behavior on color { ColorAnimation { duration: Motion.fast } }
 
+                    // Image preview row
+                    RowLayout {
+                        visible: showImg
+                        anchors.fill: parent
+                        anchors.margins: 8
+                        spacing: 10
+
+                        ClippingRectangle {
+                            Layout.fillWidth: true
+                            Layout.fillHeight: true
+                            radius: Theme.radiusSmall
+                            color: Theme.surfaceContainer
+
+                            Image {
+                                anchors.fill: parent
+                                source: modelData.imagePath || ""
+                                fillMode: Image.PreserveAspectFit
+                                asynchronous: true
+                                smooth: true
+                                mipmap: true
+                            }
+                        }
+
+                        Text {
+                            Layout.maximumWidth: 110
+                            text: modelData.preview
+                            wrapMode: Text.WordWrap
+                            maximumLineCount: 3
+                            elide: Text.ElideRight
+                            color: itemM.containsMouse ? Theme.fgPrimaryContainer : Theme.fgSurfaceVariant
+                            font.family: Theme.fontSans
+                            font.pixelSize: 10
+                        }
+                    }
+
+                    // Text preview
                     Text {
                         id: entryTxt
+                        visible: !showImg
                         anchors.left: parent.left
                         anchors.right: parent.right
                         anchors.verticalCenter: parent.verticalCenter
