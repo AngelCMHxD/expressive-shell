@@ -200,6 +200,14 @@ Singleton {
         );
     }
 
+    function hasFullscreenOnOutput(outputName) {
+        return windows.some(w =>
+            w.visible &&
+            (!outputName || w.output === outputName) &&
+            Boolean(w.fullscreen)
+        );
+    }
+
     function iconForAppId(appId) {
         if (!appId) return Quickshell.iconPath("application-x-executable", true);
 

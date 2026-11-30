@@ -11,10 +11,12 @@ PanelWindow {
     required property var modelData
     screen: modelData
 
+    readonly property string outputName: modelData ? modelData.name : ""
+    readonly property bool isFullscreen: Umbriel.hasFullscreenOnOutput(outputName)
     readonly property bool isPopupMode: ShellState.dockMode === "popup"
     readonly property bool isOff: ShellState.dockMode === "off"
     property bool hovered: false
-    readonly property bool revealed: ShellState.ready && !isOff && (!isPopupMode || hovered || ShellState.activeOverlay === "launcher" || ShellState.activeOverlay === "wallpapers" || (ShellState.appMenuOpen && ShellState.appMenuFromBottom))
+    readonly property bool revealed: ShellState.ready && !isOff && (!isPopupMode || (hovered && !isFullscreen) || ShellState.activeOverlay === "launcher" || ShellState.activeOverlay === "wallpapers" || (ShellState.appMenuOpen && ShellState.appMenuFromBottom)) && (!isFullscreen || ShellState.activeOverlay === "launcher" || ShellState.activeOverlay === "wallpapers")
 
     // Keep window alive during close animation so switching to "off" animates smoothly
     property bool windowVisible: !isOff
@@ -43,9 +45,15 @@ PanelWindow {
     // during the spring pop-in stay inside the hover zone instead of triggering auto-hide.
     Region {
         id: popupMask
-        item: dock.revealed ? popupZone : triggerStrip
+        item: dock.revealed ? popupZone : (dock.isFullscreen ? emptyZone : triggerStrip)
     }
-    mask: dock.isPopupMode ? popupMask : null
+    mask: (dock.isPopupMode || dock.isFullscreen) ? popupMask : null
+
+    Item {
+        id: emptyZone
+        width: 0
+        height: 0
+    }
 
     WlrLayershell.namespace: "expressive-dock"
     WlrLayershell.layer: WlrLayer.Overlay
@@ -96,12 +104,16 @@ PanelWindow {
     // Thin bottom-edge hover zone when hidden in pop-up mode
     Item {
         id: triggerStrip
+        visible: !dock.isFullscreen
         anchors.left: parent.left
         anchors.right: parent.right
         anchors.bottom: parent.bottom
         height: 6
 
-        HoverHandler { id: triggerHover }
+        HoverHandler {
+            id: triggerHover
+            enabled: !dock.isFullscreen
+        }
     }
 
     // Stationary full resting footprint of the popped-up pill (prevents closing on fast upward flicks)
