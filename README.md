@@ -8,14 +8,16 @@ A Material 3 Expressive (Android 17 Desktop / Googlebook OS inspired) Wayland de
 
 ## Features
 
-- Bar: Clock + Calendar shade, workspace + scratchpad indicators, media pill, background apps, notifications and control center
-- Dock: Can be fixed, pop-up or disabled. Has pinned and running apps. You can right-click on the launcher or bar to pin or unpin an app
-- Control Center (Quick Settings): Well, it's quick settings, no need to explain much. It follows the design principle of Android 17
+- Bar: Clock + Calendar shade, workspace + scratchpad indicators, media pill (with a visualizer behind it!! :D), background apps, notifications and control center
+- Dock: Can be fixed, pop-up or disabled (auto-hides on fullscreen). Has pinned and running apps. You can right-click on the launcher or bar to pin or unpin an app
+- Launcher: App grid with search, keyboard navigation, and optional sorting by most opened apps
+- Control Center (Quick Settings): Well, it's quick settings, no need to explain much. It follows the design principle of Android 17, plus a System Monitor page (CPU, GPU, RAM, network graphs & system info)
+- Desktop Widgets: Customizable widgets on the wallpaper layer (Clock & Actions, Digital/Analog clocks, System Monitor, Media / Media Card, Calendar, Agenda, Notifications Feed, Battery & Power, Quick Toggles, Storage & RAM, Audio). Right-click any widget (or use the settings button) to open the grid-snapping edit mode
 - Notifications: Has a `org.freedesktop.Notifications` server with per-app grouping, image previews, action rows, and collapsible notifs
 - Screenshot & Annotation Tool: Frozen fullscreen region picker with pen, highlighter, line, arrows, rectangle, circle, text, numbered markers, eraser, color picker, eyedropper, undo/redo, and automatic clipboard copy + save. Optional.
 - Calendar + Google Calendar: Has some colored event dots and your agenda synced via GNOME Online Accounts (`goa-daemon`). Optional.
 - Lock Screen & Polkit Agent: Lock screen that also has `fprintd` fingerprint verification. A polkit dialog is also avaiable, with fingerprint support too. Optional.
-- Clipboard History: This is pretty much `cliphist` but with a pretty interface, kinda barebones. Optional.
+- Clipboard History: This is pretty much `cliphist` but with a pretty interface, kinda barebones. Supports image previews. Optional.
 - Dynamic Material 3 Theming: `matugen` palette extraction from your active wallpaper, and uses Noctalia-compatible app templates. Matugen is kinda coupled, so best to have it :P
 
 ---
@@ -24,7 +26,7 @@ A Material 3 Expressive (Android 17 Desktop / Googlebook OS inspired) Wayland de
 
 ### Core (please make sure you have these :c)
 ```bash
-sudo pacman -S quickshell matugen python python-pillow pipewire wireplumber libpulse networkmanager bluez-utils brightnessctl zenity
+sudo pacman -S quickshell matugen python python-pillow python-numpy pipewire wireplumber libpulse networkmanager bluez-utils brightnessctl zenity
 ```
 
 ### Optional (features might not be available, but overall the shell still works)
@@ -78,11 +80,13 @@ Commands follow `qs ipc call shell <command> [arg]`:
 
 | Command | Description |
 | --- | --- |
+| `help` | List all available IPC commands |
 | `toggle launcher` | Toggle the app launcher |
 | `toggle wallpapers` | Toggle the wallpaper picker |
 | `toggle clipboard` | Toggle clipboard history |
 | `toggle screenshot` | Open screenshot & annotation overlay |
 | `toggle quicksettings` | Toggle Control Center |
+| `toggle sysmon` | Toggle the System Monitor inside Control Center |
 | `toggle notifications` | Toggle Notifications shade |
 | `toggle calendar` | Toggle Calendar & agenda shade |
 | `toggle keyboard` | Toggle Keyboard layout picker |
