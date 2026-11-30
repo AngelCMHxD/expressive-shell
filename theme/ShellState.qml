@@ -107,7 +107,7 @@ Singleton {
     function overlaysShareRegion(a, b) {
         if (!a || !b || a === b) return false;
         const topRight = ["quicksettings", "notifications", "media", "keyboard"];
-        const bottomCenter = ["launcher", "wallpapers"];
+        const bottomCenter = ["launcher", "wallpapers", "session"];
         return (topRight.indexOf(a) !== -1 && topRight.indexOf(b) !== -1)
             || (bottomCenter.indexOf(a) !== -1 && bottomCenter.indexOf(b) !== -1);
     }
@@ -115,7 +115,7 @@ Singleton {
     function overlaySlideDir(fromName, toName) {
         const groups = [
             ["media", "keyboard", "notifications", "quicksettings"],
-            ["launcher", "wallpapers"]
+            ["launcher", "wallpapers", "session"]
         ];
         for (let i = 0; i < groups.length; i++) {
             const a = groups[i].indexOf(fromName);

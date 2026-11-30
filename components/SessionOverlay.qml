@@ -14,25 +14,61 @@ PanelWindow {
 
     readonly property bool isOpen: ShellState.activeOverlay === "session"
     property bool windowVisible: false
+    property bool morphStart: false
+    property bool morphBehaviorsEnabled: false
+    property int morphSlideDir: 1
     visible: windowVisible
+
+    Timer {
+        id: morphOutTimer
+        interval: 45
+        onTriggered: {
+            if (!sessWin.isOpen) {
+                sessWin.windowVisible = false;
+                card.state = "closed";
+            }
+        }
+    }
 
     Timer {
         id: openTrigger
         interval: 25
         onTriggered: {
+            const wasMorph = sessWin.morphStart;
+            sessWin.morphBehaviorsEnabled = true;
+            sessWin.morphStart = false;
             card.state = "open";
+            if (wasMorph) sessSlideAnim.restart();
+            ShellState.reportOverlayGeometry("session", 468, card.implicitHeight, 0);
             card.forceActiveFocus();
         }
     }
 
     onIsOpenChanged: {
         if (isOpen) {
-            card.state = "closed";
+            morphOutTimer.stop();
+            const doMorph = ShellState.overlaysShareRegion(ShellState.previousOverlay, "session")
+                && ShellState.morphFromW > 40 && ShellState.morphFromH > 40;
+            morphBehaviorsEnabled = false;
+            morphStart = doMorph;
+            if (doMorph) {
+                morphSlideDir = ShellState.overlaySlideDir(ShellState.previousOverlay, "session");
+                col.opacity = 0.0;
+            } else {
+                col.opacity = 1.0;
+                colSlide.x = 0;
+            }
+            card.state = doMorph ? "morph" : "closed";
             windowVisible = true;
+            if (doMorph) morphBehaviorsEnabled = true;
             openTrigger.restart();
         } else {
             openTrigger.stop();
-            card.state = "closed";
+            if (ShellState.overlaysShareRegion("session", ShellState.activeOverlay)) {
+                morphOutTimer.restart();
+            } else {
+                card.state = "closed";
+            }
         }
     }
 
@@ -70,13 +106,16 @@ PanelWindow {
         anchors.horizontalCenter: parent.horizontalCenter
         anchors.bottom: parent.bottom
         anchors.bottomMargin: ShellState.dockMode === "popup" ? 76 : 18
-        width: 468
+        width: sessWin.morphStart ? ShellState.morphFromW : 468
         implicitHeight: col.implicitHeight + 36
-        height: implicitHeight
+        height: sessWin.morphStart ? ShellState.morphFromH : implicitHeight
+        Behavior on width { enabled: sessWin.morphBehaviorsEnabled; SpringAnimation { spring: Motion.morphSpring; damping: Motion.morphDamping; epsilon: 0.4 } }
+        Behavior on height { enabled: sessWin.morphBehaviorsEnabled; SpringAnimation { spring: Motion.morphSpring; damping: Motion.morphDamping; epsilon: 0.4 } }
         radius: Theme.radiusExtraLarge
         color: Theme.alpha(Theme.surfaceContainer, 0.94)
         border.width: 1
         border.color: Theme.glassBorder
+        clip: true
 
         Keys.onEscapePressed: ShellState.closeOverlay()
         Keys.onPressed: event => {
@@ -95,6 +134,11 @@ PanelWindow {
         transform: Translate { id: cardTranslate; y: 18 }
 
         states: [
+            State {
+                name: "morph"
+                PropertyChanges { target: card; opacity: 1.0; scale: 1.0 }
+                PropertyChanges { target: cardTranslate; y: 0 }
+            },
             State {
                 name: "open"
                 PropertyChanges { target: card; opacity: 1.0; scale: 1.0 }
@@ -131,6 +175,12 @@ PanelWindow {
             }
         ]
 
+        ParallelAnimation {
+            id: sessSlideAnim
+            NumberAnimation { target: colSlide; property: "x"; from: sessWin.morphSlideDir * 26; to: 0; duration: 210; easing.type: Easing.OutCubic }
+            NumberAnimation { target: col; property: "opacity"; from: 0.0; to: 1.0; duration: 170; easing.type: Easing.OutQuad }
+        }
+
         ColumnLayout {
             id: col
             anchors.left: parent.left
@@ -138,6 +188,7 @@ PanelWindow {
             anchors.top: parent.top
             anchors.margins: 18
             spacing: 14
+            transform: Translate { id: colSlide; x: 0 }
 
             RowLayout {
                 Layout.fillWidth: true
