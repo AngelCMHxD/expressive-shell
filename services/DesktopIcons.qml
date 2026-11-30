@@ -112,6 +112,18 @@ Singleton {
         refreshDelay.restart();
     }
 
+    function moveItemsToFolder(paths, destDir) {
+        if (!paths || paths.length === 0 || !destDir) return;
+        Quickshell.execDetached(["mv", "-t", destDir, ...paths]);
+        refreshDelay.restart();
+    }
+
+    function copyItemsToFolder(paths, destDir) {
+        if (!paths || paths.length === 0 || !destDir) return;
+        Quickshell.execDetached(["cp", "-r", "-t", destDir, ...paths]);
+        refreshDelay.restart();
+    }
+
     function openDesktopFolder() {
         if (desktopDir) Quickshell.execDetached(["xdg-open", desktopDir]);
     }

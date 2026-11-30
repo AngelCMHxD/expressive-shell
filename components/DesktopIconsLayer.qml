@@ -18,6 +18,17 @@ Scope {
     property real menuX: 0
     property real menuY: 0
 
+    property bool overflowOpen: false
+    property bool overflowWindowVisible: false
+    property var overflowItems: []
+    property var displacedNames: []
+
+    // Active drag-over-folder state for Move / Copy tooltip
+    property string dropFolderName: ""
+    property string dropActionLabel: ""
+    property real dropTipX: 0
+    property real dropTipY: 0
+
     readonly property real iconScale: ShellState.desktopIconScale || 1.0
     readonly property int gridOriginX: 10
     readonly property int gridOriginY: 8
@@ -64,6 +75,7 @@ Scope {
                 }
             }
         }
+
     }
 
     function snapIconPosFree(rawX, rawY, excludeNames, extraOccupied) {
@@ -97,6 +109,11 @@ Scope {
 
         const occupied = new Set(extraOccupied || []);
         addWidgetOccupiedCells(occupied, originX, originY, maxCol, maxRow);
+        if (desktopWin.overflowCount > 0) {
+            const ovc = clampCol(Math.round((desktopWin.overflowX - originX) / gridStepX));
+            const ovr = clampRow(Math.round((desktopWin.overflowY - originY) / gridStepY));
+            occupied.add(keyOf(ovc, ovr));
+        }
         const excl = excludeNames || [];
         for (let i = 0; i < iconModel.count; i++) {
             const row = iconModel.get(i);
@@ -202,6 +219,25 @@ Scope {
         menuCloseTimer.restart();
     }
 
+    function openOverflowMenu() {
+        overflowCloseTimer.stop();
+        overflowWindowVisible = true;
+        overflowOpen = true;
+    }
+
+    function closeOverflowMenu() {
+        overflowOpen = false;
+        overflowCloseTimer.restart();
+    }
+
+    Timer {
+        id: overflowCloseTimer
+        interval: 150
+        onTriggered: {
+            if (!root.overflowOpen) root.overflowWindowVisible = false;
+        }
+    }
+
     Timer {
         id: menuCloseTimer
         interval: 150
@@ -225,9 +261,63 @@ Scope {
         // Incremental ListModel so position updates never destroy/twitch delegates
         ListModel { id: iconModel }
         property real lastScale: root.iconScale
+        property int overflowCount: 0
+        property real overflowX: 0
+        property real overflowY: 0
+
+        function computeFreeSlots() {
+            const sw = desktopWin.width > 0 ? desktopWin.width : (root.modelData ? root.modelData.width : 1920);
+            const sh = desktopWin.height > 0 ? desktopWin.height : (root.modelData ? root.modelData.height : 1080);
+            const maxX = Math.max(root.gridOriginX, sw - root.cellW - 8);
+            const maxY = Math.max(root.gridOriginY, sh - root.cellH - 8);
+            const maxCol = Math.max(0, Math.floor((maxX - root.gridOriginX) / root.gridStepX));
+            const maxRow = Math.max(0, Math.floor((maxY - root.gridOriginY) / root.gridStepY));
+            const widgetOcc = new Set();
+            root.addWidgetOccupiedCells(widgetOcc, root.gridOriginX, root.gridOriginY, maxCol, maxRow);
+            const slots = [];
+            for (let c = 0; c <= maxCol; c++) {
+                for (let r = 0; r <= maxRow; r++) {
+                    if (widgetOcc.has(c + "," + r)) continue;
+                    slots.push({
+                        x: Math.min(maxX, root.gridOriginX + c * root.gridStepX),
+                        y: Math.min(maxY, root.gridOriginY + r * root.gridStepY)
+                    });
+                }
+            }
+            return slots;
+        }
 
         function syncModel() {
-            const list = DesktopIcons.items || [];
+            const prevOverflowSet = new Set((root.overflowItems || []).map(x => x.name));
+            const rawAll = DesktopIcons.items || [];
+            const savedMap = ShellState.desktopIconPositions || {};
+            // Keep explicitly placed items prioritized and displaced items at the end
+            // so swapping an overflow item onto an icon swaps only those two
+            const dispSet = new Set(root.displacedNames || []);
+            const placed = [];
+            const unplaced = [];
+            const displaced = [];
+            for (let i = 0; i < rawAll.length; i++) {
+                const it = rawAll[i];
+                if (savedMap[it.name]) placed.push(it);
+                else if (dispSet.has(it.name)) displaced.push(it);
+                else unplaced.push(it);
+            }
+            const all = placed.concat(unplaced).concat(displaced);
+
+            const slots = computeFreeSlots();
+            let cap = all.length;
+            if (slots.length > 0 && all.length > slots.length) {
+                cap = Math.max(0, slots.length - 1);
+                overflowCount = all.length - cap;
+                overflowX = slots[slots.length - 1].x;
+                overflowY = slots[slots.length - 1].y;
+                root.overflowItems = all.slice(cap);
+            } else {
+                overflowCount = 0;
+                root.overflowItems = [];
+            }
+            const list = all.slice(0, cap);
             const nextNames = new Set(list.map(it => it.name));
             for (let i = iconModel.count - 1; i >= 0; i--) {
                 if (!nextNames.has(iconModel.get(i).name)) {
@@ -252,15 +342,20 @@ Scope {
                         isThumb: Boolean(it.isThumb),
                         execCmd: it.execCmd || "",
                         ix: p.x,
-                        iy: p.y
+                        iy: p.y,
+                        fromOverflow: prevOverflowSet.has(it.name),
+                        ovStartX: overflowX,
+                        ovStartY: overflowY
                     });
                 } else {
                     if (cur !== target) iconModel.move(cur, target, 1);
                     const row = iconModel.get(target);
                     if (row.label !== it.label) iconModel.setProperty(target, "label", it.label);
                     if (row.iconSource !== (it.iconSource || "")) iconModel.setProperty(target, "iconSource", it.iconSource || "");
-                    if (row.ix !== p.x) iconModel.setProperty(target, "ix", p.x);
-                    if (row.iy !== p.y) iconModel.setProperty(target, "iy", p.y);
+                    if (savedMap[it.name]) {
+                        if (row.ix !== p.x) iconModel.setProperty(target, "ix", p.x);
+                        if (row.iy !== p.y) iconModel.setProperty(target, "iy", p.y);
+                    }
                 }
             }
         }
@@ -309,6 +404,8 @@ Scope {
                 claimed.push(cc + "," + cr);
             }
             ShellState.setDesktopIconPositions(updates);
+            function onWidthChanged() { desktopWin.syncModel(); }
+            function onHeightChanged() { desktopWin.syncModel(); }
         }
 
         Connections {
@@ -424,6 +521,85 @@ Scope {
             border.color: Theme.primary
         }
 
+        // Overflow indicator tile (styled like a normal desktop icon; clicking opens overflow list)
+        Rectangle {
+            visible: ShellState.desktopIconsVisible && desktopWin.overflowCount > 0
+            x: desktopWin.overflowX
+            y: desktopWin.overflowY
+            width: root.cellW
+            height: root.cellH
+            z: 5
+            radius: Theme.radiusMedium
+            color: ovM.containsMouse ? Theme.alpha(Theme.surfaceContainerHigh, 0.52) : "transparent"
+            scale: ovM.pressed ? 0.94 : 1.0
+            Behavior on color { ColorAnimation { duration: Motion.fast } }
+            Behavior on scale { SpringAnimation { spring: Motion.spatialSpring; damping: Motion.spatialDamping } }
+
+            Column {
+                anchors.fill: parent
+                anchors.margins: 6
+                spacing: 5
+
+                Item {
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    width: root.imgSize
+                    height: root.imgSize
+
+                    Text {
+                        anchors.centerIn: parent
+                        text: "󰉋"
+                        color: Theme.primary
+                        font.family: Theme.fontMono
+                        font.pixelSize: Math.round(38 * root.iconScale)
+                    }
+
+                    Rectangle {
+                        anchors.right: parent.right
+                        anchors.bottom: parent.bottom
+                        height: Math.max(15, Math.round(16 * root.iconScale))
+                        width: ovBadgeTxt.implicitWidth + 8
+                        radius: height / 2
+                        color: Theme.primaryContainer
+                        Text {
+                            id: ovBadgeTxt
+                            anchors.centerIn: parent
+                            text: "+" + desktopWin.overflowCount
+                            color: Theme.fgPrimaryContainer
+                            font.family: Theme.fontSans
+                            font.pixelSize: Math.max(9, Math.round(10 * root.iconScale))
+                            font.weight: Font.Bold
+                        }
+                    }
+                }
+
+                Text {
+                    width: parent.width
+                    horizontalAlignment: Text.AlignHCenter
+                    text: "+" + desktopWin.overflowCount + " more"
+                    wrapMode: Text.WrapAtWordBoundaryOrAnywhere
+                    maximumLineCount: 2
+                    elide: Text.ElideRight
+                    color: "#FFFFFF"
+                    font.family: Theme.fontSans
+                    font.pixelSize: root.labelSize
+                    font.weight: Font.Medium
+                    style: Text.Outline
+                    styleColor: Qt.rgba(0, 0, 0, 0.55)
+                }
+            }
+
+            MouseArea {
+                id: ovM
+                anchors.fill: parent
+                hoverEnabled: true
+                cursorShape: Qt.PointingHandCursor
+                onClicked: {
+                    if (root.overflowOpen) root.closeOverflowMenu();
+                    else root.openOverflowMenu();
+                }
+            }
+        }
+
         // Desktop Icons
         Repeater {
             id: iconRepeater
@@ -441,12 +617,17 @@ Scope {
                 required property string execCmd
                 required property real ix
                 required property real iy
+                required property bool fromOverflow
+                required property real ovStartX
+                required property real ovStartY
                 required property int index
 
                 readonly property bool isSel: root.selectedNames.indexOf(name) !== -1
                 property alias targetX: iconBox.targetX
                 property alias targetY: iconBox.targetY
                 property alias dragging: iconBox.dragging
+                property alias absorbed: iconBox.absorbed
+                property alias smoothMove: iconBox.smoothMove
 
                 readonly property var snapTarget: iconBox.dragging
                     ? root.snapIconPosFree(iconBox.targetX, iconBox.targetY, [iconDelegate.name], [])
@@ -520,9 +701,22 @@ Scope {
                     readonly property string execCmd: iconDelegate.execCmd
                     readonly property bool isSel: iconDelegate.isSel
 
-                    property real targetX: iconDelegate.ix
-                    property real targetY: iconDelegate.iy
+                    property real targetX: iconDelegate.fromOverflow ? iconDelegate.ovStartX : iconDelegate.ix
+                    property real targetY: iconDelegate.fromOverflow ? iconDelegate.ovStartY : iconDelegate.iy
                     property bool dragging: false
+                    property bool absorbed: false
+                    property bool smoothMove: iconDelegate.fromOverflow
+
+                    Component.onCompleted: {
+                        if (iconDelegate.fromOverflow) {
+                            Qt.callLater(() => {
+                                if (!iconBox.dragging) {
+                                    iconBox.targetX = iconDelegate.ix;
+                                    iconBox.targetY = iconDelegate.iy;
+                                }
+                            });
+                        }
+                    }
 
                     Connections {
                         target: iconDelegate
@@ -537,20 +731,49 @@ Scope {
                     height: root.cellH
                     z: dragging ? 20 : (isSel ? 10 : 1)
 
-                Behavior on x { SpringAnimation { spring: 10.8; damping: 0.37; epsilon: 0.45 } }
-                Behavior on y { SpringAnimation { spring: 10.8; damping: 0.37; epsilon: 0.45 } }
+                Behavior on x {
+                    SpringAnimation {
+                        id: xSpring
+                        spring: iconBox.smoothMove ? 8.5 : 10.8
+                        damping: iconBox.smoothMove ? 0.85 : 0.37
+                        epsilon: 0.45
+                        onRunningChanged: {
+                            if (!running && iconBox.smoothMove && !ySpring.running) {
+                                iconBox.smoothMove = false;
+                            }
+                        }
+                    }
+                }
+                Behavior on y {
+                    SpringAnimation {
+                        id: ySpring
+                        spring: iconBox.smoothMove ? 8.5 : 10.8
+                        damping: iconBox.smoothMove ? 0.85 : 0.37
+                        epsilon: 0.45
+                        onRunningChanged: {
+                            if (!running && iconBox.smoothMove && !xSpring.running) {
+                                iconBox.smoothMove = false;
+                            }
+                        }
+                    }
+                }
 
                 Rectangle {
                     id: tile
+                    readonly property bool isDropTarget: root.dropFolderName === iconBox.name
                     anchors.fill: parent
                     radius: Theme.radiusMedium
-                    color: iconBox.isSel
-                        ? Theme.alpha(Theme.primaryContainer, 0.72)
-                        : (iconM.containsMouse ? Theme.alpha(Theme.surfaceContainerHigh, 0.52) : "transparent")
-                    border.width: iconBox.isSel ? 1 : 0
-                    border.color: Theme.alpha(Theme.primary, 0.65)
-                    scale: iconBox.dragging ? 1.04 : (iconM.pressed ? 0.94 : 1.0)
+                    color: isDropTarget
+                        ? Theme.alpha(Theme.primaryContainer, 0.85)
+                        : (iconBox.isSel
+                            ? Theme.alpha(Theme.primaryContainer, 0.72)
+                            : (iconM.containsMouse ? Theme.alpha(Theme.surfaceContainerHigh, 0.52) : "transparent"))
+                    border.width: (iconBox.isSel || isDropTarget) ? 1.5 : 0
+                    border.color: isDropTarget ? Theme.primary : Theme.alpha(Theme.primary, 0.65)
+                    opacity: iconBox.absorbed ? 0.0 : 1.0
+                    scale: iconBox.absorbed ? 0.42 : (isDropTarget ? 1.06 : (iconBox.dragging ? 1.04 : (iconM.pressed ? 0.94 : 1.0)))
 
+                    Behavior on opacity { NumberAnimation { duration: 130; easing.type: Easing.OutQuad } }
                     Behavior on color { ColorAnimation { duration: Motion.fast } }
                     Behavior on scale { SpringAnimation { spring: Motion.spatialSpring; damping: Motion.spatialDamping } }
 
@@ -675,29 +898,124 @@ Scope {
                                     it.targetY = Math.max(4, Math.min(maxY, startPositions[it.name].y + dy));
                                 }
                             }
+
+                            // Detect hover over a folder (unless Alt is held to swap instead)
+                            const altHeld = Boolean(mouse.modifiers & Qt.AltModifier);
+                            const shiftHeld = Boolean(mouse.modifiers & Qt.ShiftModifier);
+                            let folderHit = null;
+                            if (!altHeld) {
+                                for (let i = 0; i < iconRepeater.count; i++) {
+                                    const it = iconRepeater.itemAt(i);
+                                    if (!it || !it.isDir || startPositions[it.name]) continue;
+                                    if (pt.x >= it.targetX && pt.x <= it.targetX + root.cellW &&
+                                        pt.y >= it.targetY && pt.y <= it.targetY + root.cellH) {
+                                        folderHit = it;
+                                        break;
+                                    }
+                                }
+                            }
+                            if (folderHit) {
+                                root.dropFolderName = folderHit.name;
+                                root.dropActionLabel = shiftHeld ? "Copy" : "Move";
+                                root.dropTipX = folderHit.targetX + root.cellW / 2;
+                                root.dropTipY = folderHit.targetY - 28;
+                            } else {
+                                root.dropFolderName = "";
+                                root.dropActionLabel = "";
+                            }
                         }
 
-                        onReleased: {
+                        onReleased: mouse => {
+                            root.dropFolderName = "";
+                            root.dropActionLabel = "";
                             if (!moved) return;
-                            const updates = {};
+
+                            const pt = mapToItem(desktopWin.contentItem, mouse.x, mouse.y);
+                            const altHeld = Boolean(mouse.modifiers & Qt.AltModifier);
+                            const shiftHeld = Boolean(mouse.modifiers & Qt.ShiftModifier);
+
+                            const draggedItems = [];
                             const draggedNames = [];
                             for (let i = 0; i < iconRepeater.count; i++) {
                                 const it = iconRepeater.itemAt(i);
-                                if (it && it.dragging) draggedNames.push(it.name);
+                                if (it && it.dragging) {
+                                    draggedItems.push(it);
+                                    draggedNames.push(it.name);
+                                }
                             }
-                            const claimed = [];
+
+                            // 1. Check if dropped onto another icon / folder
+                            let hitTarget = null;
                             for (let i = 0; i < iconRepeater.count; i++) {
                                 const it = iconRepeater.itemAt(i);
-                                if (it && it.dragging) {
-                                    it.dragging = false;
-                                    const snapped = root.snapIconPosFree(it.targetX, it.targetY, draggedNames, claimed);
-                                    it.targetX = snapped.x;
-                                    it.targetY = snapped.y;
-                                    updates[it.name] = snapped;
-                                    const cc = Math.round((snapped.x - root.gridOriginX) / root.gridStepX);
-                                    const cr = Math.round((snapped.y - root.gridOriginY) / root.gridStepY);
-                                    claimed.push(cc + "," + cr);
+                                if (!it || startPositions[it.name]) continue;
+                                if (pt.x >= it.targetX && pt.x <= it.targetX + root.cellW &&
+                                    pt.y >= it.targetY && pt.y <= it.targetY + root.cellH) {
+                                    hitTarget = it;
+                                    break;
                                 }
+                            }
+
+                            // Folder Move / Copy (when dropped on a folder without Alt)
+                            if (hitTarget && hitTarget.isDir && !altHeld) {
+                                const paths = draggedItems.map(it => it.path);
+                                const dest = hitTarget.path;
+                                if (shiftHeld) {
+                                    for (const it of draggedItems) {
+                                        it.dragging = false;
+                                        it.smoothMove = true;
+                                        if (startPositions[it.name]) {
+                                            it.targetX = startPositions[it.name].x;
+                                            it.targetY = startPositions[it.name].y;
+                                        }
+                                    }
+                                    DesktopIcons.copyItemsToFolder(paths, dest);
+                                } else {
+                                    for (const it of draggedItems) {
+                                        it.dragging = false;
+                                        it.targetX = hitTarget.targetX;
+                                        it.targetY = hitTarget.targetY;
+                                        it.absorbed = true;
+                                    }
+                                    DesktopIcons.moveItemsToFolder(paths, dest);
+                                }
+                                return;
+                            }
+
+                            // 2. Single-icon swap when dropped onto another icon (or folder with Alt)
+                            if (draggedItems.length === 1 && hitTarget) {
+                                const src = draggedItems[0];
+                                const srcStart = startPositions[src.name];
+                                const dstX = hitTarget.targetX;
+                                const dstY = hitTarget.targetY;
+                                src.dragging = false;
+                                src.smoothMove = true;
+                                hitTarget.smoothMove = true;
+                                src.targetX = dstX;
+                                src.targetY = dstY;
+                                hitTarget.targetX = srcStart.x;
+                                hitTarget.targetY = srcStart.y;
+                                const updates = {};
+                                updates[src.name] = { x: dstX, y: dstY };
+                                updates[hitTarget.name] = { x: srcStart.x, y: srcStart.y };
+                                ShellState.setDesktopIconPositions(updates);
+                                return;
+                            }
+
+                            // 3. Normal drop (grid-snapped or free)
+                            const updates = {};
+                            const claimed = [];
+                            for (let i = 0; i < draggedItems.length; i++) {
+                                const it = draggedItems[i];
+                                it.dragging = false;
+                                it.smoothMove = true;
+                                const snapped = root.snapIconPosFree(it.targetX, it.targetY, draggedNames, claimed);
+                                it.targetX = snapped.x;
+                                it.targetY = snapped.y;
+                                updates[it.name] = snapped;
+                                const cc = Math.round((snapped.x - root.gridOriginX) / root.gridStepX);
+                                const cr = Math.round((snapped.y - root.gridOriginY) / root.gridStepY);
+                                claimed.push(cc + "," + cr);
                             }
                             ShellState.setDesktopIconPositions(updates);
                         }
@@ -714,6 +1032,30 @@ Scope {
                     }
                 }
                 }
+            }
+        }
+
+        // Small "Move" / "Copy" tooltip pill when dragging over a folder
+        Rectangle {
+            z: 40
+            visible: root.dropFolderName.length > 0 && root.dropActionLabel.length > 0
+            x: Math.max(8, Math.min(desktopWin.width - width - 8, root.dropTipX - width / 2))
+            y: Math.max(4, root.dropTipY)
+            height: 24
+            width: dropTipTxt.implicitWidth + 16
+            radius: 12
+            color: Theme.primary
+            border.width: 1
+            border.color: Theme.glassBorder
+
+            Text {
+                id: dropTipTxt
+                anchors.centerIn: parent
+                text: root.dropActionLabel
+                color: Theme.fgPrimary
+                font.family: Theme.fontSans
+                font.pixelSize: 11
+                font.weight: Font.DemiBold
             }
         }
     }
@@ -843,6 +1185,7 @@ Scope {
                                 color: rowM.containsMouse && modelData.danger ? Theme.fgError : (modelData.danger ? Theme.error : Theme.fgSurface)
                                 font.family: Theme.fontMono
                                 font.pixelSize: 15
+                                Behavior on color { ColorAnimation { duration: Motion.fast } }
                             }
                             Text {
                                 width: parent.width - 46
@@ -853,6 +1196,7 @@ Scope {
                                 font.family: Theme.fontSans
                                 font.pixelSize: 12
                                 font.weight: Font.Medium
+                                Behavior on color { ColorAnimation { duration: Motion.fast } }
                             }
                             Text {
                                 visible: modelData.checked
@@ -898,5 +1242,278 @@ Scope {
                 }
             }
         }
+
+    }
+
+    // Animated Overflow Files Popup (click to open, or drag any item onto the desktop)
+    PanelWindow {
+        id: ovWin
+        screen: root.modelData
+        visible: root.overflowWindowVisible
+
+        anchors { top: true; bottom: true; left: true; right: true }
+        exclusiveZone: 0
+        color: "transparent"
+
+        WlrLayershell.namespace: "expressive-shade"
+        WlrLayershell.layer: WlrLayer.Overlay
+        WlrLayershell.keyboardFocus: root.overflowOpen ? WlrKeyboardFocus.OnDemand : WlrKeyboardFocus.None
+
+        property var draggingItem: null
+        property real dragGhostX: 0
+        property real dragGhostY: 0
+
+        MouseArea {
+            anchors.fill: parent
+            onClicked: root.closeOverflowMenu()
+        }
+
+        Rectangle {
+            id: ovCard
+            readonly property real targetX: Math.max(12, Math.min(ovWin.width - width - 12, desktopWin.overflowX - width + root.cellW))
+            readonly property real targetY: Math.max(42, Math.min(ovWin.height - height - 12, desktopWin.overflowY - height - 8))
+            x: targetX
+            y: targetY
+            width: 248
+            height: Math.min(340, ovCol.implicitHeight + 16)
+            radius: 18
+            color: Theme.glassSurfaceHigh
+            border.width: 1
+            border.color: Theme.glassBorder
+            clip: true
+
+            transformOrigin: Item.BottomRight
+            state: root.overflowOpen ? "open" : "closed"
+            opacity: 0.0
+            scale: 0.88
+            transform: Translate { id: ovTranslate; y: 8 }
+
+            states: [
+                State {
+                    name: "open"
+                    PropertyChanges { target: ovCard; opacity: ovWin.draggingItem ? 0.25 : 1.0; scale: 1.0 }
+                    PropertyChanges { target: ovTranslate; y: 0 }
+                },
+                State {
+                    name: "closed"
+                    PropertyChanges { target: ovCard; opacity: 0.0; scale: 0.88 }
+                    PropertyChanges { target: ovTranslate; y: 8 }
+                }
+            ]
+
+            transitions: [
+                Transition {
+                    from: "closed"; to: "open"
+                    ParallelAnimation {
+                        NumberAnimation { target: ovCard; property: "opacity"; from: 0.0; to: 1.0; duration: 45; easing.type: Easing.OutQuad }
+                        SpringAnimation { target: ovCard; property: "scale"; spring: 8.5; damping: 0.42; epsilon: 0.004 }
+                        SpringAnimation { target: ovTranslate; property: "y"; spring: 8.5; damping: 0.42; epsilon: 0.004 }
+                    }
+                },
+                Transition {
+                    from: "open"; to: "closed"
+                    ParallelAnimation {
+                        NumberAnimation { target: ovCard; property: "opacity"; duration: 100; easing.type: Easing.OutQuad }
+                        NumberAnimation { target: ovCard; property: "scale"; duration: 110; easing.type: Easing.InCubic }
+                        NumberAnimation { target: ovTranslate; property: "y"; duration: 110; easing.type: Easing.InCubic }
+                    }
+                }
+            ]
+
+            focus: root.overflowOpen
+            Keys.onEscapePressed: root.closeOverflowMenu()
+
+            MouseArea { anchors.fill: parent }
+
+            Column {
+                id: ovCol
+                anchors.left: parent.left
+                anchors.right: parent.right
+                anchors.top: parent.top
+                anchors.margins: 8
+                spacing: 6
+
+                Row {
+                    width: parent.width
+                    spacing: 6
+                    Text {
+                        width: parent.width - openDirBtn.width - 6
+                        anchors.verticalCenter: parent.verticalCenter
+                        text: desktopWin.overflowCount + " hidden on desktop"
+                        color: Theme.fgSurfaceVariant
+                        font.family: Theme.fontSans
+                        font.pixelSize: 11
+                        font.weight: Font.DemiBold
+                    }
+                    Rectangle {
+                        id: openDirBtn
+                        height: 22; width: openDirTxt.implicitWidth + 12; radius: 11
+                        color: odM.containsMouse ? Theme.primary : Theme.surfaceContainerHighest
+                        Behavior on color { ColorAnimation { duration: Motion.fast } }
+                        Text { id: openDirTxt; anchors.centerIn: parent; text: "Folder"; color: odM.containsMouse ? Theme.fgPrimary : Theme.fgSurface; font.family: Theme.fontSans; font.pixelSize: 10; font.weight: Font.Medium }
+                        MouseArea { id: odM; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: { root.closeOverflowMenu(); DesktopIcons.openDesktopFolder(); } }
+                    }
+                }
+
+                ListView {
+                    id: ovListView
+                    width: parent.width
+                    height: Math.min(280, contentHeight)
+                    clip: true
+                    spacing: 3
+                    model: root.overflowItems
+                    interactive: false
+                    boundsBehavior: Flickable.StopAtBounds
+
+                    WheelHandler {
+                        onWheel: event => {
+                            const maxY = Math.max(0, ovListView.contentHeight - ovListView.height);
+                            ovListView.contentY = Math.max(0, Math.min(maxY, ovListView.contentY - event.angleDelta.y * 0.6));
+                        }
+                    }
+
+                    delegate: Rectangle {
+                        id: ovRow
+                        required property var modelData
+                        width: ListView.view.width
+                        height: 36
+                        radius: 10
+                        color: ovRowM.containsMouse ? Theme.surfaceContainerHighest : "transparent"
+                        Behavior on color { ColorAnimation { duration: Motion.fast } }
+
+                        Row {
+                            anchors.fill: parent
+                            anchors.leftMargin: 8; anchors.rightMargin: 8; spacing: 8
+
+                            Image {
+                                anchors.verticalCenter: parent.verticalCenter
+                                width: 22; height: 22
+                                source: modelData.iconSource || ""
+                                fillMode: modelData.isThumb ? Image.PreserveAspectCrop : Image.PreserveAspectFit
+                                smooth: true
+                            }
+
+                            Text {
+                                width: parent.width - 36
+                                anchors.verticalCenter: parent.verticalCenter
+                                elide: Text.ElideRight
+                                text: modelData.label
+                                color: Theme.fgSurface
+                                font.family: Theme.fontSans
+                                font.pixelSize: 11
+                                font.weight: Font.Medium
+                            }
+                        }
+
+                        MouseArea {
+                            id: ovRowM
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            preventStealing: true
+                            cursorShape: ovWin.draggingItem === modelData ? Qt.ClosedHandCursor : Qt.PointingHandCursor
+                            property real pressX: 0
+                            property real pressY: 0
+                            property bool moved: false
+
+                            onPressed: mouse => {
+                                const pt = mapToItem(ovWin.contentItem, mouse.x, mouse.y);
+                                pressX = pt.x; pressY = pt.y;
+                                moved = false;
+                            }
+                            onPositionChanged: mouse => {
+                                if (!pressed) return;
+                                const pt = mapToItem(ovWin.contentItem, mouse.x, mouse.y);
+                                if (!moved && Math.hypot(pt.x - pressX, pt.y - pressY) < 6) return;
+                                moved = true;
+                                ovWin.draggingItem = modelData;
+                                ovWin.dragGhostX = pt.x - root.cellW / 2;
+                                ovWin.dragGhostY = pt.y - root.cellH / 2;
+                            }
+                            onReleased: mouse => {
+                                if (moved && ovWin.draggingItem) {
+                                    const pt = mapToItem(ovWin.contentItem, mouse.x, mouse.y);
+                                    const dropX = pt.x - root.cellW / 2;
+                                    const dropY = pt.y - root.cellH / 2;
+                                    const item = ovWin.draggingItem;
+                                    ovWin.draggingItem = null;
+                                    root.closeOverflowMenu();
+
+                                    // Place into target slot (if slot is occupied, displace that icon into overflow)
+                                    const maxX = Math.max(root.gridOriginX, desktopWin.width - root.cellW - 8);
+                                    const maxY = Math.max(root.gridOriginY, desktopWin.height - root.cellH - 8);
+                                    let nx = Math.max(8, Math.min(maxX, Math.round(dropX)));
+                                    let ny = Math.max(4, Math.min(maxY, Math.round(dropY)));
+                                    if (ShellState.desktopIconsSnapGrid) {
+                                        const c = Math.max(0, Math.round((nx - root.gridOriginX) / root.gridStepX));
+                                        const r = Math.max(0, Math.round((ny - root.gridOriginY) / root.gridStepY));
+                                        nx = Math.min(maxX, root.gridOriginX + c * root.gridStepX);
+                                        ny = Math.min(maxY, root.gridOriginY + r * root.gridStepY);
+                                        for (let i = 0; i < iconModel.count; i++) {
+                                            const row = iconModel.get(i);
+                                            if (Math.abs(row.ix - nx) < root.gridStepX * 0.5 && Math.abs(row.iy - ny) < root.gridStepY * 0.5) {
+                                                ShellState.removeDesktopIconPos(row.name);
+                                                if (root.displacedNames.indexOf(row.name) === -1) {
+                                                    root.displacedNames = [...root.displacedNames, row.name];
+                                                }
+                                                break;
+                                            }
+                                        }
+                                    }
+                                    root.displacedNames = root.displacedNames.filter(n => n !== item.name);
+                                    ShellState.setDesktopIconPos(item.name, nx, ny);
+                                    root.selectedNames = [item.name];
+                                    return;
+                                }
+                                ovWin.draggingItem = null;
+                            }
+                            onDoubleClicked: {
+                                root.closeOverflowMenu();
+                                DesktopIcons.openItem(modelData);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Wiggly drag ghost when dragging an item out of the overflow list onto the desktop
+        Rectangle {
+            visible: ovWin.draggingItem !== null
+            x: ovWin.dragGhostX
+            y: ovWin.dragGhostY
+            width: root.cellW
+            height: root.cellH
+            radius: Theme.radiusMedium
+            color: Theme.alpha(Theme.primaryContainer, 0.72)
+            border.width: 1
+            border.color: Theme.primary
+
+            Behavior on x { SpringAnimation { spring: 10.8; damping: 0.37; epsilon: 0.45 } }
+            Behavior on y { SpringAnimation { spring: 10.8; damping: 0.37; epsilon: 0.45 } }
+
+            Column {
+                anchors.fill: parent
+                anchors.margins: 6
+                spacing: 5
+                Image {
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    width: root.imgSize; height: root.imgSize
+                    source: ovWin.draggingItem ? (ovWin.draggingItem.iconSource || "") : ""
+                    fillMode: (ovWin.draggingItem && ovWin.draggingItem.isThumb) ? Image.PreserveAspectCrop : Image.PreserveAspectFit
+                    smooth: true
+                }
+                Text {
+                    width: parent.width
+                    horizontalAlignment: Text.AlignHCenter
+                    elide: Text.ElideRight
+                    text: ovWin.draggingItem ? ovWin.draggingItem.label : ""
+                    color: "#FFFFFF"
+                    font.family: Theme.fontSans
+                    font.pixelSize: root.labelSize
+                    font.weight: Font.Medium
+                }
+            }
+        }
+
     }
 }

@@ -92,6 +92,13 @@ Singleton {
         desktopIconPositions = next;
     }
 
+    function removeDesktopIconPos(name) {
+        if (!name || !desktopIconPositions || !desktopIconPositions[name]) return;
+        const next = Object.assign({}, desktopIconPositions);
+        delete next[name];
+        desktopIconPositions = next;
+    }
+
     // Desktop widgets (persisted in settings.json): [{ uid, type, x, y }]
     readonly property var allDesktopWidgetTypes: [
         { type: "clock",         label: "Clock & Actions", icon: "󰥔" },
