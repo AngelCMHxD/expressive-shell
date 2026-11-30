@@ -33,7 +33,20 @@ PanelWindow {
 
     // Active sub-page inside the control center: "" | "wifi" | "bluetooth" | "audio" | "settings" | "templates" | "wallpaper_settings" | "customize" | "sysmon"
     property string activePage: ""
+    property string settingsTab: "general"
+    property string displayedSettingsTab: "general"
+    property int settingsTabDir: 1
     property string passwordTargetSsid: ""
+
+    function switchSettingsTab(nextTab) {
+        if (nextTab === settingsTab) return;
+        const order = ["general", "power", "look", "system"];
+        const curIdx = order.indexOf(settingsTab);
+        const nextIdx = order.indexOf(nextTab);
+        settingsTabDir = (nextIdx >= curIdx) ? 1 : -1;
+        settingsTab = nextTab;
+        settingsTabAnim.restart();
+    }
     property int pageSlideDir: 1
 
     onIsOpenChanged: {
@@ -85,6 +98,12 @@ PanelWindow {
             syncAudioAppsModel();
             SystemStatus.refreshAudioDetails();
         } else if (page === "settings" || page === "templates") {
+            if (page === "settings") {
+                settingsTab = "general";
+                displayedSettingsTab = "general";
+                settingsTabSlide.x = 0;
+                settingsTabCol.opacity = 1.0;
+            }
             ShellState.refreshTemplates();
         } else if (page === "sysmon") {
             SystemMonitor.refresh();
@@ -1875,8 +1894,141 @@ PanelWindow {
                 Layout.fillWidth: true
                 spacing: 12
 
+                // Category tabs with gliding pill
+                Rectangle {
+                    id: settingsTabBar
+                    Layout.fillWidth: true
+                    Layout.preferredHeight: 34
+                    radius: 17
+                    color: Theme.surfaceContainerHigh
+
+                    readonly property var tabList: [
+                        { id: "general", label: "General" },
+                        { id: "power",   label: "Power" },
+                        { id: "look",    label: "Look" },
+                        { id: "system",  label: "System" }
+                    ]
+                    readonly property int activeTabIdx: {
+                        for (let i = 0; i < tabList.length; i++) {
+                            if (tabList[i].id === qsWin.settingsTab) return i;
+                        }
+                        return 0;
+                    }
+                    readonly property var activeTabItem: tabRepeater.itemAt(activeTabIdx)
+
+                    // Gliding pill behind tabs (computed from bar width so it's never 0 on first open)
+                    readonly property real tabW: Math.max(0, (width - 6 - 3 * (tabList.length - 1)) / tabList.length)
+                    Rectangle {
+                        z: 0
+                        y: 3
+                        height: parent.height - 6
+                        x: 3 + settingsTabBar.activeTabIdx * (settingsTabBar.tabW + 3)
+                        width: settingsTabBar.tabW
+                        radius: 14
+                        color: Theme.primary
+
+                        Behavior on x {
+                            enabled: card.state === "open"
+                            SpringAnimation { spring: Motion.morphSpring; damping: Motion.morphDamping; epsilon: 0.3 }
+                        }
+                    }
+
+                    RowLayout {
+                        z: 1
+                        anchors.fill: parent
+                        anchors.margins: 3
+                        spacing: 3
+
+                        Repeater {
+                            id: tabRepeater
+                            model: settingsTabBar.tabList
+                            delegate: Item {
+                                required property var modelData
+                                readonly property bool sel: qsWin.displayedSettingsTab === modelData.id
+                                Layout.fillWidth: true
+                                Layout.fillHeight: true
+
+                                Text {
+                                    anchors.centerIn: parent
+                                    text: modelData.label
+                                    color: sel ? Theme.fgPrimary : Theme.fgSurfaceVariant
+                                    font.family: Theme.fontSans
+                                    font.pixelSize: 11
+                                    font.weight: sel ? Font.DemiBold : Font.Medium
+                                    Behavior on color { ColorAnimation { duration: Motion.fast } }
+                                }
+
+                                MouseArea {
+                                    anchors.fill: parent
+                                    cursorShape: Qt.PointingHandCursor
+                                    onClicked: qsWin.switchSettingsTab(modelData.id)
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // Animated tab content container
+                Item {
+                    Layout.fillWidth: true
+                    Layout.preferredHeight: settingsTabCol.implicitHeight
+                    clip: true
+
+                    SequentialAnimation {
+                        id: settingsTabAnim
+
+                        ParallelAnimation {
+                            NumberAnimation {
+                                target: settingsTabSlide
+                                property: "x"
+                                to: -qsWin.settingsTabDir * 24
+                                duration: 100
+                                easing.type: Easing.InCubic
+                            }
+                            NumberAnimation {
+                                target: settingsTabCol
+                                property: "opacity"
+                                to: 0.0
+                                duration: 90
+                                easing.type: Easing.InQuad
+                            }
+                        }
+
+                        ScriptAction {
+                            script: {
+                                qsWin.displayedSettingsTab = qsWin.settingsTab;
+                                settingsTabSlide.x = qsWin.settingsTabDir * 24;
+                            }
+                        }
+
+                        ParallelAnimation {
+                            NumberAnimation {
+                                target: settingsTabSlide
+                                property: "x"
+                                to: 0
+                                duration: 160
+                                easing.type: Easing.OutCubic
+                            }
+                            NumberAnimation {
+                                target: settingsTabCol
+                                property: "opacity"
+                                to: 1.0
+                                duration: 150
+                                easing.type: Easing.OutQuad
+                            }
+                        }
+                    }
+
+                    ColumnLayout {
+                        id: settingsTabCol
+                        anchors.left: parent.left
+                        anchors.right: parent.right
+                        spacing: 12
+                        transform: Translate { id: settingsTabSlide; x: 0 }
+
                 // Profile picture path + smooth crossfading circular preview + file picker
                 ColumnLayout {
+                    visible: qsWin.displayedSettingsTab === "look"
                     Layout.fillWidth: true
                     spacing: 5
 
@@ -1972,6 +2124,7 @@ PanelWindow {
 
                 // Screenshots folder path + folder picker
                 ColumnLayout {
+                    visible: qsWin.displayedSettingsTab === "system"
                     Layout.fillWidth: true
                     spacing: 5
 
@@ -2039,6 +2192,7 @@ PanelWindow {
 
                 // Taskbar mode 3-way M3E segmented control
                 ColumnLayout {
+                    visible: qsWin.displayedSettingsTab === "general"
                     Layout.fillWidth: true
                     spacing: 5
 
@@ -2090,8 +2244,9 @@ PanelWindow {
                     }
                 }
 
-                // Shell toggles (24h clock + Desktop widgets)
+                // Shell toggles (24h clock + Desktop widgets + Polkit + Launcher sort)
                 Column {
+                    visible: qsWin.displayedSettingsTab === "general"
                     Layout.fillWidth: true
                     spacing: 3
 
@@ -2265,6 +2420,7 @@ PanelWindow {
                 // Idle & Auto-lock settings (swayidle) — greyed out with tooltip if swayidle is not installed
                 Rectangle {
                     id: idleCard
+                    visible: qsWin.displayedSettingsTab === "power"
                     Layout.fillWidth: true
                     Layout.preferredHeight: idleCfgCol.implicitHeight + 20
                     radius: 18
@@ -2385,6 +2541,7 @@ PanelWindow {
                 // Battery warning & critical notification thresholds
                 Rectangle {
                     id: batteryCard
+                    visible: qsWin.displayedSettingsTab === "power"
                     Layout.fillWidth: true
                     Layout.preferredHeight: batCfgCol.implicitHeight + 20
                     radius: 18
@@ -2455,6 +2612,7 @@ PanelWindow {
                 // Google Calendar (GNOME Online Accounts) — greyed out with tooltip if goa / goa-gtk aren't installed
                 Rectangle {
                     id: goaBtn
+                    visible: qsWin.displayedSettingsTab === "system"
                     Layout.fillWidth: true
                     Layout.preferredHeight: 42
                     radius: 21
@@ -2528,6 +2686,7 @@ PanelWindow {
 
                 // Wallpaper settings sub-menu button
                 Rectangle {
+                    visible: qsWin.displayedSettingsTab === "look"
                     Layout.fillWidth: true
                     Layout.preferredHeight: 42
                     radius: 21
@@ -2569,6 +2728,7 @@ PanelWindow {
 
                 // App templates sub-menu button
                 Rectangle {
+                    visible: qsWin.displayedSettingsTab === "look"
                     Layout.fillWidth: true
                     Layout.preferredHeight: 42
                     radius: 21
@@ -2610,7 +2770,7 @@ PanelWindow {
 
                 // Hidden tray apps management (only shown when tray apps are running or hidden)
                 ColumnLayout {
-                    visible: SystemTray.items.values.length > 0 || ShellState.hiddenTrayIds.length > 0
+                    visible: qsWin.displayedSettingsTab === "general" && (SystemTray.items.values.length > 0 || ShellState.hiddenTrayIds.length > 0)
                     Layout.fillWidth: true
                     spacing: 4
 
@@ -2673,6 +2833,7 @@ PanelWindow {
 
                 // Customize bar & Control Center button
                 Rectangle {
+                    visible: qsWin.displayedSettingsTab === "look"
                     Layout.fillWidth: true
                     Layout.preferredHeight: 46
                     radius: 16
@@ -2717,6 +2878,7 @@ PanelWindow {
 
                 // Open raw state.json shortcut
                 Rectangle {
+                    visible: qsWin.displayedSettingsTab === "system"
                     Layout.fillWidth: true
                     Layout.preferredHeight: 36
                     radius: 18
@@ -2744,6 +2906,8 @@ PanelWindow {
                                 "zed ~/.config/expressive-shell/settings.json || xdg-open ~/.config/expressive-shell/settings.json"
                             ]);
                         }
+                    }
+                }
                     }
                 }
             }
