@@ -213,7 +213,7 @@ Scope {
     PanelWindow {
         id: desktopWin
         screen: root.modelData
-        visible: ShellState.ready && ShellState.desktopIconsVisible
+        visible: ShellState.ready
 
         anchors { top: true; bottom: true; left: true; right: true }
         exclusiveZone: 0
@@ -366,6 +366,7 @@ Scope {
                     root.openContextMenu(null, mouse.x, mouse.y);
                     return;
                 }
+                if (!ShellState.desktopIconsVisible) return;
                 desktopWin.selSpringEnabled = false;
                 desktopWin.selStartX = mouse.x;
                 desktopWin.selStartY = mouse.y;
@@ -426,7 +427,7 @@ Scope {
         // Desktop Icons
         Repeater {
             id: iconRepeater
-            model: iconModel
+            model: ShellState.desktopIconsVisible ? iconModel : []
 
             delegate: Item {
                 id: iconDelegate
