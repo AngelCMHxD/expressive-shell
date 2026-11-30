@@ -69,6 +69,8 @@ PanelWindow {
 
     property string query: ""
     property int selectedIdx: 0
+    property real lastMouseX: -1
+    property real lastMouseY: -1
     property var appLookup: ({})
 
     // Incremental ListModel so GridView add/remove/move transitions animate smoothly while typing
@@ -157,6 +159,8 @@ PanelWindow {
                 syncApps();
             }
             selectedIdx = 0;
+            lastMouseX = -1;
+            lastMouseY = -1;
             appGrid.contentY = 0;
             const doMorph = ShellState.overlaysShareRegion(ShellState.previousOverlay, "launcher")
                 && ShellState.morphFromW > 40 && ShellState.morphFromH > 40;
@@ -493,7 +497,19 @@ PanelWindow {
                             hoverEnabled: true
                             cursorShape: Qt.PointingHandCursor
                             acceptedButtons: Qt.LeftButton | Qt.RightButton
-                            onEntered: launcherWin.selectedIdx = appCell.index
+                            onPositionChanged: mouse => {
+                                const pt = mapToItem(null, mouse.x, mouse.y);
+                                if (launcherWin.lastMouseX < 0) {
+                                    launcherWin.lastMouseX = pt.x;
+                                    launcherWin.lastMouseY = pt.y;
+                                    return;
+                                }
+                                if (Math.abs(pt.x - launcherWin.lastMouseX) > 1.5 || Math.abs(pt.y - launcherWin.lastMouseY) > 1.5) {
+                                    launcherWin.lastMouseX = pt.x;
+                                    launcherWin.lastMouseY = pt.y;
+                                    launcherWin.selectedIdx = appCell.index;
+                                }
+                            }
                             onClicked: mouse => {
                                 if (mouse.button === Qt.RightButton) {
                                     const pt = appCell.mapToItem(null, mouse.x, mouse.y);
