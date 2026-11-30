@@ -1910,16 +1910,25 @@ Scope {
                     }
                 }
 
-                // Delete selected
+                // Delete selected (Shift+click deletes all)
                 Rectangle {
                     Layout.preferredWidth: 30; Layout.preferredHeight: 30; radius: 10
-                    opacity: editWin.selectedWidget ? 1.0 : 0.4
+                    opacity: ShellState.desktopWidgets.length > 0 ? (editWin.selectedWidget ? 1.0 : 0.7) : 0.4
                     color: delSelM.containsMouse ? Theme.error : Theme.alpha(Theme.error, 0.25)
                     Text { anchors.centerIn: parent; text: "󰆴"; color: delSelM.containsMouse ? Theme.fgError : Theme.error; font.family: Theme.fontMono; font.pixelSize: 14 }
                     MouseArea {
-                        id: delSelM; anchors.fill: parent; hoverEnabled: true; enabled: editWin.selectedWidget !== null
+                        id: delSelM; anchors.fill: parent; hoverEnabled: true; enabled: ShellState.desktopWidgets.length > 0
                         cursorShape: Qt.PointingHandCursor
-                        onClicked: {
+                        onClicked: mouse => {
+                            if (mouse.modifiers & Qt.ShiftModifier) {
+                                for (let i = 0; i < editRepeater.count; i++) {
+                                    const it = editRepeater.itemAt(i);
+                                    if (it && it.animateOutAndRemove) it.animateOutAndRemove();
+                                }
+                                editWin.selectedUid = "";
+                                return;
+                            }
+                            if (!editWin.selectedWidget) return;
                             if (editWin.selectedIdx >= 0) {
                                 const it = editRepeater.itemAt(editWin.selectedIdx);
                                 if (it && it.animateOutAndRemove) {
@@ -2014,7 +2023,12 @@ Scope {
         // Widget Type Dropdown Menu
         Rectangle {
             z: 70
-            visible: editWin.typeMenuOpen
+            opacity: editWin.typeMenuOpen ? 1.0 : 0.0
+            visible: opacity > 0.01
+            scale: editWin.typeMenuOpen ? 1.0 : 0.92
+            transformOrigin: Item.TopLeft
+            Behavior on opacity { NumberAnimation { duration: Motion.fast; easing.type: Easing.OutQuad } }
+            Behavior on scale { SpringAnimation { spring: Motion.spatialSpring; damping: Motion.spatialDamping } }
             anchors.top: toolbar.bottom
             anchors.topMargin: 6
             x: toolbar.x + typeBtn.x
@@ -2058,7 +2072,12 @@ Scope {
         // Grid Size Dropdown Menu
         Rectangle {
             z: 70
-            visible: editWin.gridMenuOpen
+            opacity: editWin.gridMenuOpen ? 1.0 : 0.0
+            visible: opacity > 0.01
+            scale: editWin.gridMenuOpen ? 1.0 : 0.92
+            transformOrigin: Item.TopLeft
+            Behavior on opacity { NumberAnimation { duration: Motion.fast; easing.type: Easing.OutQuad } }
+            Behavior on scale { SpringAnimation { spring: Motion.spatialSpring; damping: Motion.spatialDamping } }
             anchors.top: toolbar.bottom
             anchors.topMargin: 6
             x: toolbar.x + gridSzBtn.x
