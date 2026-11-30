@@ -454,14 +454,25 @@ Scope {
                             Layout.alignment: Qt.AlignHCenter
                             spacing: 10
 
-                            Rectangle {
+                            ClippingRectangle {
                                 Layout.preferredWidth: 34
                                 Layout.preferredHeight: 34
                                 radius: 17
                                 color: Theme.primaryContainer
 
+                                Image {
+                                    id: lockAvatar
+                                    anchors.fill: parent
+                                    source: ShellState.resolvedUserAvatarPath ? ("file://" + ShellState.resolvedUserAvatarPath) : ""
+                                    fillMode: Image.PreserveAspectCrop
+                                    visible: status === Image.Ready
+                                    smooth: true
+                                    mipmap: true
+                                }
+
                                 Text {
                                     anchors.centerIn: parent
+                                    visible: !lockAvatar.visible
                                     text: "󰀄"
                                     color: Theme.fgPrimaryContainer
                                     font.family: Theme.fontMono
