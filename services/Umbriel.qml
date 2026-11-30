@@ -203,6 +203,7 @@ Singleton {
     function hasFullscreenOnOutput(outputName) {
         return windows.some(w =>
             w.visible &&
+            (w.active || w.focused) &&
             (!outputName || w.output === outputName) &&
             Boolean(w.fullscreen)
         );
