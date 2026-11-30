@@ -104,6 +104,9 @@ PanelWindow {
                 const bStarts = (b.name || "").toLowerCase().startsWith(q) ? 0 : 1;
                 if (aStarts !== bStarts) return aStarts - bStarts;
             }
+            const ca = ShellState.appLaunchCount(a.id);
+            const cb = ShellState.appLaunchCount(b.id);
+            if (ca !== cb) return cb - ca;
             return (a.name || "").localeCompare(b.name || "");
         });
         appLookup = lookup;
@@ -156,8 +159,8 @@ PanelWindow {
             if (query !== "" || appModel.count === 0) {
                 query = "";
                 searchInput.text = "";
-                syncApps();
             }
+            syncApps();
             selectedIdx = 0;
             lastMouseX = -1;
             lastMouseY = -1;
@@ -195,6 +198,7 @@ PanelWindow {
 
     function launchById(appId) {
         const app = appLookup[appId];
+        if (app) ShellState.recordAppLaunch(appId);
         ShellState.closeOverlay();
         if (app) app.execute();
     }

@@ -61,6 +61,21 @@ Singleton {
     // Hidden system tray app IDs (persisted in settings.json)
     property var hiddenTrayIds: []
 
+    // App launch frequency counts for Launcher sorting (persisted in settings.json)
+    property var appLaunchCounts: ({})
+
+    function appLaunchCount(appId) {
+        if (!appId || !appLaunchCounts) return 0;
+        return Number(appLaunchCounts[appId] || 0);
+    }
+
+    function recordAppLaunch(appId) {
+        if (!appId) return;
+        const next = Object.assign({}, appLaunchCounts || {});
+        next[appId] = Number(next[appId] || 0) + 1;
+        appLaunchCounts = next;
+    }
+
     // Configurable Control Center tiles & TopBar right-side icon bar (persisted)
     readonly property var allQsTileIds: ["wifi", "bluetooth", "mic", "theme", "dnd", "ppd", "screenshot", "widgets", "dock"]
     property var qsTiles: ["wifi", "bluetooth", "mic", "theme", "dnd", "ppd", "screenshot"]
@@ -467,6 +482,9 @@ Singleton {
                     if (Array.isArray(data.hiddenTrayIds)) {
                         root.hiddenTrayIds = data.hiddenTrayIds;
                     }
+                    if (data.appLaunchCounts && typeof data.appLaunchCounts === "object" && !Array.isArray(data.appLaunchCounts)) {
+                        root.appLaunchCounts = data.appLaunchCounts;
+                    }
                     if (Array.isArray(data.qsTiles)) {
                         root.qsTiles = data.qsTiles.filter(id => root.allQsTileIds.indexOf(id) !== -1);
                     }
@@ -524,6 +542,7 @@ Singleton {
             pinnedApps: root.pinnedApps,
             enabledTemplates: root.enabledTemplates,
             hiddenTrayIds: root.hiddenTrayIds,
+            appLaunchCounts: root.appLaunchCounts,
             qsTiles: root.qsTiles,
             topBarItems: root.topBarItems
         }, null, 2) + "\n";
@@ -537,6 +556,7 @@ Singleton {
     }
 
     onDarkModeChanged: scheduleSave()
+    onAppLaunchCountsChanged: scheduleSave()
     onUse24HourClockChanged: scheduleSave()
     onBatteryWarnThresholdChanged: scheduleSave()
     onBatteryCriticalThresholdChanged: scheduleSave()
