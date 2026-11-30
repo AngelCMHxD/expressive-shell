@@ -104,9 +104,11 @@ PanelWindow {
                 const bStarts = (b.name || "").toLowerCase().startsWith(q) ? 0 : 1;
                 if (aStarts !== bStarts) return aStarts - bStarts;
             }
-            const ca = ShellState.appLaunchCount(a.id);
-            const cb = ShellState.appLaunchCount(b.id);
-            if (ca !== cb) return cb - ca;
+            if (ShellState.launcherSortByUsage) {
+                const ca = ShellState.appLaunchCount(a.id);
+                const cb = ShellState.appLaunchCount(b.id);
+                if (ca !== cb) return cb - ca;
+            }
             return (a.name || "").localeCompare(b.name || "");
         });
         appLookup = lookup;
@@ -151,6 +153,11 @@ PanelWindow {
     }
 
     Component.onCompleted: syncApps()
+
+    Connections {
+        target: ShellState
+        function onLauncherSortByUsageChanged() { launcherWin.syncApps(); }
+    }
 
     onIsOpenChanged: {
         if (isOpen) {
