@@ -9,6 +9,7 @@ Singleton {
     readonly property string homeDir: Quickshell.env("HOME") || "/home/angel"
     readonly property string configDir: homeDir + "/.config/expressive-shell"
     readonly property string statePath: configDir + "/settings.json"
+    readonly property string runtimeStatePath: configDir + "/state.json"
 
     // Persisted shell settings
     property bool darkMode: true
@@ -17,6 +18,10 @@ Singleton {
     property int batteryCriticalThreshold: 10
     property string dockMode: "always"            // "always" | "popup" | "off"
     property bool desktopWidgetsVisible: true
+    property bool desktopIconsVisible: true
+    property bool desktopIconsSnapGrid: true
+    property bool desktopIconsAvoidWidgets: true
+    property real desktopIconScale: 1.0
     property bool polkitEnabled: true
     property bool launcherSortByUsage: true
     property bool mediaVisualizer: true
@@ -65,6 +70,27 @@ Singleton {
 
     // App launch frequency counts for Launcher sorting (persisted in settings.json)
     property var appLaunchCounts: ({})
+
+    // Custom positions for desktop icons (persisted in settings.json): { filename: { x, y } }
+    property var desktopIconPositions: ({})
+
+    function setDesktopIconPos(name, nx, ny) {
+        if (!name) return;
+        const next = Object.assign({}, desktopIconPositions || {});
+        next[name] = { x: Math.round(nx), y: Math.round(ny) };
+        desktopIconPositions = next;
+    }
+
+    function setDesktopIconPositions(updates) {
+        if (!updates) return;
+        const next = Object.assign({}, desktopIconPositions || {});
+        for (const k in updates) {
+            if (Object.prototype.hasOwnProperty.call(updates, k)) {
+                next[k] = { x: Math.round(updates[k].x), y: Math.round(updates[k].y) };
+            }
+        }
+        desktopIconPositions = next;
+    }
 
     // Desktop widgets (persisted in settings.json): [{ uid, type, x, y }]
     readonly property var allDesktopWidgetTypes: [
@@ -494,6 +520,12 @@ Singleton {
                         root.dockMode = data.dockMode;
                     }
                     if (typeof data.desktopWidgetsVisible === "boolean") root.desktopWidgetsVisible = data.desktopWidgetsVisible;
+                    if (typeof data.desktopIconsVisible === "boolean") root.desktopIconsVisible = data.desktopIconsVisible;
+                    if (typeof data.desktopIconsSnapGrid === "boolean") root.desktopIconsSnapGrid = data.desktopIconsSnapGrid;
+                    if (typeof data.desktopIconsAvoidWidgets === "boolean") root.desktopIconsAvoidWidgets = data.desktopIconsAvoidWidgets;
+                    if (typeof data.desktopIconScale === "number" && data.desktopIconScale >= 0.7 && data.desktopIconScale <= 1.8) {
+                        root.desktopIconScale = data.desktopIconScale;
+                    }
                     if (typeof data.polkitEnabled === "boolean") root.polkitEnabled = data.polkitEnabled;
                     if (typeof data.launcherSortByUsage === "boolean") root.launcherSortByUsage = data.launcherSortByUsage;
                     if (typeof data.mediaVisualizer === "boolean") root.mediaVisualizer = data.mediaVisualizer;
@@ -533,6 +565,12 @@ Singleton {
                     }
                     if (data.appLaunchCounts && typeof data.appLaunchCounts === "object" && !Array.isArray(data.appLaunchCounts)) {
                         root.appLaunchCounts = data.appLaunchCounts;
+                    }
+                    if (data.desktopIconPositions && typeof data.desktopIconPositions === "object" && !Array.isArray(data.desktopIconPositions)) {
+                        if (Object.keys(root.desktopIconPositions || {}).length === 0) {
+                            root.desktopIconPositions = data.desktopIconPositions;
+                            scheduleRuntimeSave();
+                        }
                     }
                     if (Array.isArray(data.desktopWidgets)) {
                         const seen = new Set();
@@ -585,6 +623,10 @@ Singleton {
             batteryCriticalThreshold: root.batteryCriticalThreshold,
             dockMode: root.dockMode,
             desktopWidgetsVisible: root.desktopWidgetsVisible,
+            desktopIconsVisible: root.desktopIconsVisible,
+            desktopIconsSnapGrid: root.desktopIconsSnapGrid,
+            desktopIconsAvoidWidgets: root.desktopIconsAvoidWidgets,
+            desktopIconScale: root.desktopIconScale,
             polkitEnabled: root.polkitEnabled,
             launcherSortByUsage: root.launcherSortByUsage,
             mediaVisualizer: root.mediaVisualizer,
@@ -670,6 +712,67 @@ Singleton {
     onDesktopWidgetsVisibleChanged: {
         scheduleSave();
         if (!desktopWidgetsVisible) editingDesktopWidgets = false;
+    }
+    onDesktopIconsVisibleChanged: scheduleSave()
+    onDesktopIconsSnapGridChanged: scheduleSave()
+    onDesktopIconsAvoidWidgetsChanged: scheduleSave()
+    onDesktopIconScaleChanged: scheduleSave()
+    onDesktopIconPositionsChanged: scheduleRuntimeSave()
+
+    property bool _runtimeLoaded: false
+    property bool _applyingRuntimeFile: false
+
+    FileView {
+        id: runtimeStateFile
+        path: root.runtimeStatePath
+        watchChanges: true
+        onFileChanged: reload()
+        onLoaded: {
+            const raw = text();
+            if (raw && raw.trim().length > 0) {
+                try {
+                    const data = JSON.parse(raw);
+                    root._applyingRuntimeFile = true;
+                    if (data.desktopIconPositions && typeof data.desktopIconPositions === "object" && !Array.isArray(data.desktopIconPositions)) {
+                        root.desktopIconPositions = data.desktopIconPositions;
+                    }
+                    root._applyingRuntimeFile = false;
+                } catch (e) {
+                    root._applyingRuntimeFile = false;
+                }
+            }
+            root._runtimeLoaded = true;
+        }
+        onLoadFailed: {
+            root._runtimeLoaded = true;
+            if (Object.keys(root.desktopIconPositions || {}).length > 0) {
+                runtimeSaveTimer.restart();
+            }
+        }
+    }
+
+    Timer {
+        id: runtimeSaveTimer
+        interval: 220
+        onTriggered: root.writeRuntimeStateNow()
+    }
+
+    function scheduleRuntimeSave() {
+        if (!_runtimeLoaded || _applyingRuntimeFile) return;
+        runtimeSaveTimer.restart();
+    }
+
+    function writeRuntimeStateNow() {
+        const payload = JSON.stringify({
+            desktopIconPositions: root.desktopIconPositions
+        }, null, 2) + "\n";
+
+        Quickshell.execDetached([
+            "python3", "-c",
+            "import os, sys; p = sys.argv[1]; os.makedirs(os.path.dirname(p), exist_ok=True); tmp = p + '.tmp'; open(tmp, 'w').write(sys.argv[2]); os.replace(tmp, p)",
+            root.runtimeStatePath,
+            payload
+        ]);
     }
     onPolkitEnabledChanged: scheduleSave()
     onIdleEnabledChanged: { scheduleSave(); idleSyncTimer.restart(); }

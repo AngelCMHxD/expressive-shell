@@ -42,6 +42,10 @@ ShellRoot {
                 modelData: screenScope.modelData
             }
 
+            DesktopIconsLayer {
+                modelData: screenScope.modelData
+            }
+
             QuickSettingsShade {
                 modelData: screenScope.modelData
             }
@@ -153,6 +157,10 @@ ShellRoot {
             if (key === "widgets") {
                 ShellState.desktopWidgetsVisible = !ShellState.desktopWidgetsVisible;
                 return String(ShellState.desktopWidgetsVisible);
+            }
+            if (key === "icons" || key === "desktopicons") {
+                ShellState.desktopIconsVisible = !ShellState.desktopIconsVisible;
+                return String(ShellState.desktopIconsVisible);
             }
             if (key === "awww") {
                 Wallpaper.toggleAwww();

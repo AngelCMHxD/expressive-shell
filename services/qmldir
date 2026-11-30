@@ -6,3 +6,4 @@ singleton Notifications 1.0 Notifications.qml
 singleton Wallpaper 1.0 Wallpaper.qml
 singleton CalendarEvents 1.0 CalendarEvents.qml
 singleton SystemMonitor 1.0 SystemMonitor.qml
+singleton DesktopIcons 1.0 DesktopIcons.qml
