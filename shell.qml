@@ -136,6 +136,13 @@ ShellRoot {
                 Wallpaper.toggleAwww();
                 return String(Wallpaper.useAwww);
             }
+            if (key === "sysmon" || key === "system") {
+                if (ShellState.activeOverlay !== "quicksettings") {
+                    ShellState.qsInitialPage = "sysmon";
+                }
+                ShellState.toggleOverlay("quicksettings");
+                return ShellState.activeOverlay;
+            }
             if (key === "launcher" || key === "clipboard" || key === "wallpapers"
                 || key === "quicksettings" || key === "notifications"
                 || key === "calendar" || key === "keyboard"

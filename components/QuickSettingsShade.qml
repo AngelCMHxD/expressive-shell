@@ -31,7 +31,7 @@ PanelWindow {
         }
     }
 
-    // Active sub-page inside the control center: "" | "wifi" | "bluetooth" | "audio" | "settings" | "templates" | "wallpaper_settings" | "customize"
+    // Active sub-page inside the control center: "" | "wifi" | "bluetooth" | "audio" | "settings" | "templates" | "wallpaper_settings" | "customize" | "sysmon"
     property string activePage: ""
     property string passwordTargetSsid: ""
     property int pageSlideDir: 1
@@ -86,6 +86,8 @@ PanelWindow {
             SystemStatus.refreshAudioDetails();
         } else if (page === "settings" || page === "templates") {
             ShellState.refreshTemplates();
+        } else if (page === "sysmon") {
+            SystemMonitor.refresh();
         }
         if (card.state === "open") subPageSlideAnim.restart();
     }
@@ -619,7 +621,8 @@ PanelWindow {
         anchors.right: parent.right
         anchors.topMargin: 6
         anchors.rightMargin: qsWin.morphStart ? ShellState.morphFromRight : 12
-        width: qsWin.morphStart ? ShellState.morphFromW : 372
+        readonly property real targetW: qsWin.activePage === "sysmon" ? 500 : 372
+        width: qsWin.morphStart ? ShellState.morphFromW : targetW
         readonly property real maxCardHeight: Math.max(360, qsWin.height - 84)
         readonly property real targetH: Math.min(maxCardHeight, (qsWin.activePage === "" ? mainCol.implicitHeight : subPageCol.implicitHeight) + 32)
         height: qsWin.morphStart ? ShellState.morphFromH : targetH
@@ -629,7 +632,8 @@ PanelWindow {
         border.color: Theme.glassBorder
         clip: true
 
-        onTargetHChanged: if (qsWin.isOpen && !qsWin.morphStart) ShellState.reportOverlayGeometry("quicksettings", 372, targetH, 12)
+        onTargetHChanged: if (qsWin.isOpen && !qsWin.morphStart) ShellState.reportOverlayGeometry("quicksettings", targetW, targetH, 12)
+        onTargetWChanged: if (qsWin.isOpen && !qsWin.morphStart) ShellState.reportOverlayGeometry("quicksettings", targetW, targetH, 12)
 
         Behavior on anchors.rightMargin {
             enabled: qsWin.morphBehaviorsEnabled
@@ -749,6 +753,15 @@ PanelWindow {
                     color: cfgHdrM.containsMouse ? Theme.surfaceContainerHighest : "transparent"
                     Text { anchors.centerIn: parent; text: "󰒓"; color: Theme.fgSurface; font.family: Theme.fontMono; font.pixelSize: 17 }
                     MouseArea { id: cfgHdrM; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: qsWin.openSubPage("settings") }
+                }
+
+                Rectangle {
+                    Layout.preferredWidth: 32
+                    Layout.preferredHeight: 32
+                    radius: 16
+                    color: sysHdrM.containsMouse ? Theme.surfaceContainerHighest : "transparent"
+                    Text { anchors.centerIn: parent; text: "󰘚"; color: Theme.fgSurface; font.family: Theme.fontMono; font.pixelSize: 17 }
+                    MouseArea { id: sysHdrM; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: qsWin.openSubPage("sysmon") }
                 }
 
                 Rectangle {
@@ -1044,8 +1057,10 @@ PanelWindow {
                                     ? "App templates"
                                     : (qsWin.activePage === "wallpaper_settings"
                                         ? "Wallpaper"
-                                        : (qsWin.activePage === "customize" ? "Customize bar & controls" : "Shell settings")))))
-                    color: Theme.fgSurface
+                                        : (qsWin.activePage === "customize"
+                                            ? "Customize bar & controls"
+                                            : (qsWin.activePage === "sysmon" ? "System" : "Shell settings"))))))
+                    color: qsWin.activePage === "sysmon" ? Theme.primary : Theme.fgSurface
                     font.family: Theme.fontSans
                     font.pixelSize: 14
                     font.weight: Font.DemiBold
@@ -1055,7 +1070,7 @@ PanelWindow {
 
                 // Refresh / Scan button
                 Rectangle {
-                    visible: qsWin.activePage !== "settings" && qsWin.activePage !== "wallpaper_settings" && qsWin.activePage !== "customize"
+                    visible: qsWin.activePage !== "settings" && qsWin.activePage !== "wallpaper_settings" && qsWin.activePage !== "customize" && qsWin.activePage !== "sysmon"
                     Layout.preferredWidth: 32
                     Layout.preferredHeight: 32
                     radius: 16
@@ -3845,6 +3860,12 @@ PanelWindow {
                         }
                     }
                 }
+            }
+
+            // System Monitor sub-page
+            SystemMonitorView {
+                visible: qsWin.activePage === "sysmon"
+                Layout.fillWidth: true
             }
         }
     }
