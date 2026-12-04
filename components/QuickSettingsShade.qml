@@ -3115,6 +3115,61 @@ PanelWindow {
                     }
                 }
 
+                // Isolate launched apps in separate systemd scopes
+                Rectangle {
+                    visible: qsWin.displayedSettingsTab === "system"
+                    Layout.fillWidth: true
+                    Layout.preferredHeight: 54
+                    radius: 18
+                    color: Theme.surfaceContainerHigh
+
+                    RowLayout {
+                        anchors.fill: parent
+                        anchors.leftMargin: 14
+                        anchors.rightMargin: 12
+                        Column {
+                            Layout.fillWidth: true
+                            spacing: 2
+                            Text {
+                                width: parent.width
+                                text: "Isolate launched apps"
+                                color: Theme.fgSurface
+                                font.family: Theme.fontSans
+                                font.pixelSize: 12
+                                font.weight: Font.Medium
+                                elide: Text.ElideRight
+                            }
+                            Text {
+                                width: parent.width
+                                text: "Run apps in separate systemd scopes (OOM safe)"
+                                color: Theme.fgSurfaceVariant
+                                font.family: Theme.fontSans
+                                font.pixelSize: 10
+                                elide: Text.ElideRight
+                            }
+                        }
+                        Rectangle {
+                            Layout.preferredWidth: 44
+                            Layout.preferredHeight: 24
+                            radius: 12
+                            color: ShellState.isolateLaunchedApps ? Theme.primary : Theme.surfaceContainerHighest
+                            Behavior on color { ColorAnimation { duration: Motion.fast } }
+                            Rectangle {
+                                anchors.verticalCenter: parent.verticalCenter
+                                x: ShellState.isolateLaunchedApps ? (parent.width - width - 3) : 3
+                                width: 18; height: 18; radius: 9
+                                color: ShellState.isolateLaunchedApps ? Theme.fgPrimary : Theme.fgSurfaceVariant
+                                Behavior on x { SpringAnimation { spring: Motion.morphSpring; damping: Motion.morphDamping } }
+                            }
+                        }
+                    }
+                    MouseArea {
+                        anchors.fill: parent
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: ShellState.isolateLaunchedApps = !ShellState.isolateLaunchedApps
+                    }
+                }
+
                 // Open raw state.json shortcut
                 Rectangle {
                     visible: qsWin.displayedSettingsTab === "system"

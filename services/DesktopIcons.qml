@@ -2,6 +2,7 @@ pragma Singleton
 import QtQuick
 import Quickshell
 import Quickshell.Io
+import "../theme"
 
 Singleton {
     id: root
@@ -96,13 +97,13 @@ Singleton {
         if (!item) return;
         if (item.isDesktop) {
             // Try gio launch first, fallback to stripped Exec
-            Quickshell.execDetached([
+            ShellState.execApp([
                 "sh", "-c",
                 "gio launch \"$1\" >/dev/null 2>&1 || gtk-launch \"$(basename \"$1\")\" >/dev/null 2>&1 || sh -c \"$(printf '%s' \"$2\" | sed 's/ %[fFuUdDnNickvm]//g')\" &",
                 "_", item.path, item.execCmd || ""
             ]);
         } else {
-            Quickshell.execDetached(["xdg-open", item.path]);
+            ShellState.execApp(["xdg-open", item.path]);
         }
     }
 

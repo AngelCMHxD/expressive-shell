@@ -23,6 +23,7 @@ Singleton {
     property bool desktopIconsAvoidWidgets: true
     property real desktopIconScale: 1.0
     property bool polkitEnabled: true
+    property bool isolateLaunchedApps: true
     property bool launcherSortByUsage: true
     property bool mediaVisualizer: true
     property bool idleEnabled: true
@@ -182,6 +183,37 @@ Singleton {
         if (!/^#[0-9A-F]{6}$/.test(clean)) return;
         const filtered = (recentPickedColors || []).filter(c => c !== clean);
         recentPickedColors = [clean, ...filtered].slice(0, 8);
+    }
+
+    // Launch a command array in its own systemd user scope when isolateLaunchedApps is enabled
+    // so an OOM kill on a heavy app does not take down the entire Quickshell cgroup.
+    function execApp(cmdArray) {
+        if (!cmdArray || cmdArray.length === 0) return;
+        if (isolateLaunchedApps) {
+            Quickshell.execDetached(["systemd-run", "--user", "--scope", "--", ...cmdArray]);
+        } else {
+            Quickshell.execDetached(cmdArray);
+        }
+    }
+
+    function launchDesktopEntry(entry) {
+        if (!entry) return;
+        if (isolateLaunchedApps) {
+            if (entry.id) {
+                const fallbackCmd = entry.command || [];
+                Quickshell.execDetached([
+                    "systemd-run", "--user", "--scope", "--",
+                    "sh", "-c", "gtk-launch \"$1\" >/dev/null 2>&1 || { [ \"$#\" -gt 1 ] && shift && exec \"$@\"; }",
+                    "_", entry.id, ...fallbackCmd
+                ]);
+                return;
+            }
+            if (entry.command && entry.command.length > 0) {
+                Quickshell.execDetached(["systemd-run", "--user", "--scope", "--", ...entry.command]);
+                return;
+            }
+        }
+        entry.execute();
     }
 
     function reportOverlayGeometry(name, w, h, rightMargin) {
@@ -543,6 +575,7 @@ Singleton {
                         root.desktopIconScale = data.desktopIconScale;
                     }
                     if (typeof data.polkitEnabled === "boolean") root.polkitEnabled = data.polkitEnabled;
+                    if (typeof data.isolateLaunchedApps === "boolean") root.isolateLaunchedApps = data.isolateLaunchedApps;
                     if (typeof data.launcherSortByUsage === "boolean") root.launcherSortByUsage = data.launcherSortByUsage;
                     if (typeof data.mediaVisualizer === "boolean") root.mediaVisualizer = data.mediaVisualizer;
                     if (typeof data.idleEnabled === "boolean") root.idleEnabled = data.idleEnabled;
@@ -644,6 +677,7 @@ Singleton {
             desktopIconsAvoidWidgets: root.desktopIconsAvoidWidgets,
             desktopIconScale: root.desktopIconScale,
             polkitEnabled: root.polkitEnabled,
+            isolateLaunchedApps: root.isolateLaunchedApps,
             launcherSortByUsage: root.launcherSortByUsage,
             mediaVisualizer: root.mediaVisualizer,
             idleEnabled: root.idleEnabled,

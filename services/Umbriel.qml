@@ -2,6 +2,7 @@ pragma Singleton
 import QtQuick
 import Quickshell
 import Quickshell.Io
+import "../theme"
 
 Singleton {
     id: root
@@ -249,9 +250,9 @@ Singleton {
         }
         const entry = DesktopEntries.heuristicLookup(appId);
         if (entry) {
-            entry.execute();
+            ShellState.launchDesktopEntry(entry);
         } else {
-            Quickshell.execDetached(["sh", "-c", appId]);
+            ShellState.execApp(["sh", "-c", appId]);
         }
     }
 }

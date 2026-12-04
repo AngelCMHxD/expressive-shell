@@ -207,7 +207,7 @@ PanelWindow {
         const app = appLookup[appId];
         if (app) ShellState.recordAppLaunch(appId);
         ShellState.closeOverlay();
-        if (app) app.execute();
+        if (app) ShellState.launchDesktopEntry(app);
     }
 
     function launchSelected() {
