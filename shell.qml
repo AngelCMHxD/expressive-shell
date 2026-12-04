@@ -94,6 +94,10 @@ ShellRoot {
                 modelData: screenScope.modelData
             }
 
+            ColorPickerOverlay {
+                modelData: screenScope.modelData
+            }
+
             AppContextMenu {
                 modelData: screenScope.modelData
             }
@@ -118,7 +122,7 @@ ShellRoot {
                 "  toggle <target>              Toggle an overlay or setting:",
                 "                                 launcher, clipboard, wallpapers, quicksettings,",
                 "                                 notifications, calendar, keyboard, media,",
-                "                                 session, screenshot, sysmon, theme, widgets, awww",
+                "                                 session, screenshot, colorpicker, sysmon, theme, widgets, awww",
                 "  nextWallpaper                Switch to the next random wallpaper",
                 "  cycleDock                    Cycle dock mode (always -> popup -> off)",
                 "  setDock <always|popup|off>   Set dock mode explicitly",
@@ -137,17 +141,17 @@ ShellRoot {
             if (key === "help" || key === "") {
                 return help();
             }
-            if (key === "screenshot") {
+            if (key === "screenshot" || key === "colorpicker") {
                 if (!ShellState.hasGrim) {
                     Notifications.pushMock(JSON.stringify({
-                        appName: "Screenshot",
-                        appIcon: "applets-screenshooter",
-                        summary: "Screenshot unavailable",
-                        body: "Install `grim` & `wl-clipboard` to capture screenshots."
+                        appName: key === "colorpicker" ? "Color Picker" : "Screenshot",
+                        appIcon: key === "colorpicker" ? "color-picker" : "applets-screenshooter",
+                        summary: (key === "colorpicker" ? "Color Picker" : "Screenshot") + " unavailable",
+                        body: "Install `grim` & `wl-clipboard` to use this tool."
                     }));
                     return "missing_grim";
                 }
-                ShellState.toggleOverlay("screenshot");
+                ShellState.toggleOverlay(key);
                 return ShellState.activeOverlay;
             }
             if (key === "theme") {

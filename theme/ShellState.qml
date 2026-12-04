@@ -174,6 +174,15 @@ Singleton {
     property real morphFromH: 0
     property real morphFromRight: 12
     property string qsInitialPage: ""
+    property string colorPickerFormat: "hex" // "hex" | "rgb" | "hsl"
+    property var recentPickedColors: []
+
+    function addPickedColor(hex) {
+        const clean = String(hex || "").toUpperCase();
+        if (!/^#[0-9A-F]{6}$/.test(clean)) return;
+        const filtered = (recentPickedColors || []).filter(c => c !== clean);
+        recentPickedColors = [clean, ...filtered].slice(0, 8);
+    }
 
     function reportOverlayGeometry(name, w, h, rightMargin) {
         if (activeOverlay === name && w > 40 && h > 40) {
