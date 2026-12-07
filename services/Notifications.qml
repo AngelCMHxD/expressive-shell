@@ -78,6 +78,7 @@ Singleton {
                 uid: root.nextId++,
                 notifObj: notif,
                 appName: aName,
+                desktopEntry: String(notif.desktopEntry || ""),
                 iconSource: ctxImg || appBadge,
                 appIconSource: appBadge,
                 appBadgeSource: ctxImg ? appBadge : "",
@@ -97,13 +98,47 @@ Singleton {
 
     function invokeAction(uid, identifier) {
         const target = history.find(n => n.uid === uid);
-        if (!target || !target.notifObj || !target.notifObj.actions) return;
+        if (!target || !target.notifObj || !target.notifObj.actions) return false;
         const acts = target.notifObj.actions;
         for (let i = 0; i < acts.length; i++) {
             if (acts[i] && String(acts[i].identifier) === String(identifier)) {
-                try { acts[i].invoke(); } catch (e) {}
+                try { acts[i].invoke(); return true; } catch (e) {}
                 break;
             }
+        }
+        return false;
+    }
+
+    function openNotification(uid) {
+        const target = history.find(n => n.uid === uid);
+        if (!target) return;
+
+        // 1. Prefer the notification's own "default" action (e.g. Discord jumps to the DM/channel)
+        let opened = invokeAction(uid, "default");
+
+        // 2. Fallback: focus a matching window in Umbriel by desktopEntry or appName
+        if (!opened) {
+            const de = String(target.desktopEntry || "").toLowerCase().replace(/\.desktop$/, "");
+            const an = String(target.appName || "").toLowerCase();
+            const wins = Umbriel.windows || [];
+            const match = wins.find(w => {
+                const wid = String(w.app_id || "").toLowerCase();
+                const wt = String(w.title || "").toLowerCase();
+                return (de && (wid === de || wid.includes(de) || de.includes(wid)))
+                    || (an && (wid === an || wid.includes(an) || wt.includes(an)));
+            });
+            if (match) {
+                Umbriel.focusWindow(match.id);
+                opened = true;
+            } else if (de) {
+                Umbriel.launchAppId(target.desktopEntry);
+                opened = true;
+            }
+        }
+
+        dismissToast(uid);
+        if (ShellState.activeOverlay === "notifications") {
+            ShellState.closeOverlay();
         }
     }
 

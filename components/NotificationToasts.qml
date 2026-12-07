@@ -263,6 +263,22 @@ PanelWindow {
                     }
                 }
 
+                MouseArea {
+                    id: toastClickM
+                    anchors.fill: parent
+                    hoverEnabled: true
+                    enabled: !toastCard.closing && !toastCard.isCollapsedOverflow
+                    cursorShape: Qt.PointingHandCursor
+                    acceptedButtons: Qt.LeftButton | Qt.RightButton
+                    onClicked: mouse => {
+                        if (mouse.button === Qt.RightButton) {
+                            Notifications.dismissToast(toastCard.uid);
+                        } else {
+                            Notifications.openNotification(toastCard.uid);
+                        }
+                    }
+                }
+
                 RowLayout {
                     id: row
                     anchors.left: parent.left

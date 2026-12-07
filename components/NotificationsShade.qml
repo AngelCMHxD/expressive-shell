@@ -546,8 +546,10 @@ PanelWindow {
                                         onClicked: mouse => {
                                             if (mouse.button === Qt.RightButton) {
                                                 grpSlot.requestDismissGroup();
-                                            } else if (!grpSlot.isGroup || !grpSlot.expanded) {
-                                                grpSlot.expanded = !grpSlot.expanded;
+                                            } else if (grpSlot.isGroup) {
+                                                if (!grpSlot.expanded) grpSlot.expanded = true;
+                                            } else if (grpSlot.firstItem) {
+                                                Notifications.openNotification(grpSlot.firstItem.uid);
                                             }
                                         }
                                     }
@@ -1209,7 +1211,7 @@ PanelWindow {
                                                             if (mouse.button === Qt.RightButton) {
                                                                 childSlot.requestDismissChild();
                                                             } else {
-                                                                childSlot.childExpanded = !childSlot.childExpanded;
+                                                                Notifications.openNotification(childSlot.uid);
                                                             }
                                                         }
                                                     }
