@@ -243,6 +243,26 @@ def apply_color_filter(hex_color: str, filter_expr: str) -> str:
     return f"#{int(round(rr * 255)):02x}{int(round(gg * 255)):02x}{int(round(bb * 255)):02x}"
 
 
+def apply_string_filters(val: str, filters: list[str]) -> str:
+    res = val
+    for f in filters:
+        fl = f.lower().strip()
+        if fl == "upper":
+            res = res.upper()
+        elif fl == "lower":
+            res = res.lower()
+        elif fl == "strip_hash":
+            res = res.lstrip("#")
+        elif fl.startswith("replace:"):
+            rest = f[f.index(":") + 1 :]
+            m = re.match(r'^\s*"([^"]*)"\s*,\s*"([^"]*)"\s*$', rest)
+            if not m:
+                m = re.match(r"^\s*'([^']*)'\s*,\s*'([^']*)'\s*$", rest)
+            if m:
+                res = res.replace(m.group(1), m.group(2))
+    return res
+
+
 def render_noctalia_template(text: str, palettes: dict, mode: str, image: str, config_dir: Path) -> str:
     """Render Noctalia / matugen `{{colors.<role>.<variant>.<format> | filter arg}}` placeholders."""
     def repl(match: re.Match) -> str:
@@ -252,11 +272,11 @@ def render_noctalia_template(text: str, palettes: dict, mode: str, image: str, c
         filters = pipe_parts[1:]
 
         if expr == "image":
-            return image
+            return apply_string_filters(image, filters)
         if expr == "mode":
-            return mode
+            return apply_string_filters(mode, filters)
         if expr == "config_dir":
-            return str(config_dir)
+            return apply_string_filters(str(config_dir), filters)
 
         parts = expr.split(".")
         if parts[0] == "colors" and len(parts) >= 2:
@@ -283,15 +303,7 @@ def render_noctalia_template(text: str, palettes: dict, mode: str, image: str, c
                     except Exception:
                         pass
                 res = format_color_prop(color, fmt)
-                for f in filters:
-                    fl = f.lower()
-                    if fl == "upper":
-                        res = res.upper()
-                    elif fl == "lower":
-                        res = res.lower()
-                    elif fl == "strip_hash":
-                        res = res.lstrip("#")
-                return res
+                return apply_string_filters(res, filters)
         return match.group(0)
 
     return PLACEHOLDER_RE.sub(repl, text)
@@ -315,8 +327,18 @@ def expand_template_path(raw: str, base_dir: Path) -> Path:
     return p
 
 
-def run_dynamic_cmd(cmd: str, base_dir: Path) -> str:
-    expanded = cmd.replace("{{ config_dir }}", str(base_dir)).replace("{{config_dir}}", str(base_dir))
+def expand_hook_cmd(cmd: str, base_dir: Path, mode: str = "dark") -> str:
+    return (
+        str(cmd)
+        .replace("{{ config_dir }}", str(base_dir))
+        .replace("{{config_dir}}", str(base_dir))
+        .replace("{{ mode }}", mode)
+        .replace("{{mode}}", mode)
+    )
+
+
+def run_dynamic_cmd(cmd: str, base_dir: Path, mode: str = "dark") -> str:
+    expanded = expand_hook_cmd(cmd, base_dir, mode)
     proc = subprocess.run(expanded, shell=True, cwd=str(base_dir), capture_output=True, text=True, check=False)
     return proc.stdout.strip() if proc.returncode == 0 else ""
 
@@ -393,7 +415,7 @@ def process_noctalia_templates(palettes: dict, mode: str, image: str) -> None:
             if not in_raw and isinstance(cfg.get("input_path_modes"), dict):
                 in_raw = cfg["input_path_modes"].get(mode) or cfg["input_path_modes"].get("dark")
             if not in_raw and cfg.get("input_path_dynamic"):
-                in_raw = run_dynamic_cmd(str(cfg["input_path_dynamic"]), base_dir)
+                in_raw = run_dynamic_cmd(str(cfg["input_path_dynamic"]), base_dir, mode)
             if not in_raw:
                 continue
 
@@ -401,9 +423,20 @@ def process_noctalia_templates(palettes: dict, mode: str, image: str) -> None:
             if not in_path.is_file():
                 continue
 
+            pre_hook = cfg.get("pre_hook")
+            if pre_hook:
+                try:
+                    pre_cmd = expand_hook_cmd(str(pre_hook), base_dir, mode)
+                    subprocess.run(pre_cmd, shell=True, cwd=str(base_dir), capture_output=True, check=False)
+                except Exception as e:
+                    print(f"template {name}: pre_hook error ({e})", file=sys.stderr)
+
             out_raw = cfg.get("output_path")
+            if not out_raw and isinstance(cfg.get("output_path_modes"), dict):
+                out_raw = cfg["output_path_modes"].get(mode) or cfg["output_path_modes"].get("dark")
             if not out_raw and cfg.get("output_path_dynamic"):
-                out_raw = run_dynamic_cmd(str(cfg["output_path_dynamic"]), base_dir)
+                dyn_out = run_dynamic_cmd(str(cfg["output_path_dynamic"]), base_dir, mode)
+                out_raw = [line.strip() for line in dyn_out.splitlines() if line.strip()]
             if not out_raw:
                 continue
 
@@ -455,7 +488,7 @@ def process_noctalia_templates(palettes: dict, mode: str, image: str) -> None:
             post_hook = cfg.get("post_hook")
             if post_hook and wrote_any:
                 try:
-                    cmd = str(post_hook).replace("{{ config_dir }}", str(base_dir)).replace("{{config_dir}}", str(base_dir))
+                    cmd = expand_hook_cmd(str(post_hook), base_dir, mode)
                     if cfg.get("hook_async"):
                         subprocess.Popen(cmd, shell=True, cwd=str(base_dir), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
                     else:
@@ -549,7 +582,7 @@ def load_matugen_scheme() -> str:
 
 
 def run_template_undo(target_id: str) -> None:
-    for manifest in discover_template_manifests():
+    for manifest in find_template_manifests():
         try:
             doc = tomllib.loads(manifest.read_text(encoding="utf-8"))
         except Exception:
@@ -570,7 +603,7 @@ def run_template_undo(target_id: str) -> None:
             undo_hook = cfg.get("undo_hook")
             if undo_hook:
                 try:
-                    cmd = str(undo_hook).replace("{{ config_dir }}", str(base_dir)).replace("{{config_dir}}", str(base_dir))
+                    cmd = expand_hook_cmd(str(undo_hook), base_dir)
                     subprocess.run(cmd, shell=True, cwd=str(base_dir), capture_output=True, check=False)
                 except Exception as e:
                     print(f"template {name}: undo_hook error ({e})", file=sys.stderr)
