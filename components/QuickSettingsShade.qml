@@ -1234,19 +1234,66 @@ PanelWindow {
 
             // --- WI-FI NETWORK LIST ---
             ColumnLayout {
+                id: wifiSection
                 visible: qsWin.activePage === "wifi"
                 Layout.fillWidth: true
                 spacing: 6
 
+                ListModel { id: wifiModel }
+
+                function syncWifiModel() {
+                    const list = SystemStatus.wifiEnabled ? SystemStatus.wifiNetworks.slice(0, 7) : [];
+                    const nextKeys = new Set(list.map(n => n.ssid));
+                    for (let i = wifiModel.count - 1; i >= 0; i--) {
+                        if (!nextKeys.has(wifiModel.get(i).ssid)) {
+                            wifiModel.remove(i);
+                        }
+                    }
+                    for (let target = 0; target < list.length; target++) {
+                        const net = list[target];
+                        let cur = -1;
+                        for (let j = 0; j < wifiModel.count; j++) {
+                            if (wifiModel.get(j).ssid === net.ssid) { cur = j; break; }
+                        }
+                        if (cur === -1) {
+                            wifiModel.insert(target, {
+                                ssid: net.ssid,
+                                inUse: Boolean(net.inUse),
+                                signal: Math.round(net.signal || 0),
+                                secured: Boolean(net.secured)
+                            });
+                        } else {
+                            if (cur !== target) wifiModel.move(cur, target, 1);
+                            wifiModel.setProperty(target, "inUse", Boolean(net.inUse));
+                            wifiModel.setProperty(target, "signal", Math.round(net.signal || 0));
+                            wifiModel.setProperty(target, "secured", Boolean(net.secured));
+                        }
+                    }
+                }
+
+                Component.onCompleted: syncWifiModel()
+                Connections {
+                    target: SystemStatus
+                    function onWifiNetworksChanged() { wifiSection.syncWifiModel(); }
+                    function onWifiEnabledChanged() { wifiSection.syncWifiModel(); }
+                }
+
                 // Inline Wi-Fi password bar when connecting to a secured network
                 Rectangle {
-                    visible: qsWin.passwordTargetSsid.length > 0
+                    id: wifiPwBar
+                    readonly property bool shown: qsWin.passwordTargetSsid.length > 0
+                    visible: opacity > 0.01
+                    opacity: shown ? 1.0 : 0.0
                     Layout.fillWidth: true
-                    Layout.preferredHeight: 42
+                    Layout.preferredHeight: shown ? 42 : 0
+                    clip: true
                     radius: 21
                     color: Theme.surfaceContainerHigh
                     border.width: 1.5
                     border.color: Theme.primary
+
+                    Behavior on Layout.preferredHeight { SpringAnimation { spring: Motion.morphSpring; damping: 0.78; epsilon: 0.5 } }
+                    Behavior on opacity { NumberAnimation { duration: Motion.fast; easing.type: Easing.OutCubic } }
 
                     RowLayout {
                         anchors.fill: parent
@@ -1282,8 +1329,11 @@ PanelWindow {
                             Layout.preferredHeight: 30
                             radius: 15
                             color: Theme.primary
+                            scale: pwSubmitM.pressed ? 0.9 : 1.0
+                            Behavior on scale { SpringAnimation { spring: Motion.spatialSpring; damping: Motion.spatialDamping } }
                             Text { anchors.centerIn: parent; text: "󰁔"; color: Theme.fgPrimary; font.family: Theme.fontMono; font.pixelSize: 14 }
                             MouseArea {
+                                id: pwSubmitM
                                 anchors.fill: parent
                                 cursorShape: Qt.PointingHandCursor
                                 onClicked: {
@@ -1296,22 +1346,68 @@ PanelWindow {
                     }
                 }
 
-                Text {
-                    visible: SystemStatus.wifiStatusMsg.length > 0
+                // Animated "Connecting..." / status banner
+                Rectangle {
+                    id: wifiStatusBanner
+                    readonly property bool shown: SystemStatus.wifiStatusMsg.length > 0
+                    visible: opacity > 0.01
+                    opacity: shown ? 1.0 : 0.0
                     Layout.fillWidth: true
-                    elide: Text.ElideRight
-                    text: SystemStatus.wifiStatusMsg
-                    color: Theme.primary
-                    font.family: Theme.fontSans
-                    font.pixelSize: 11
+                    Layout.preferredHeight: shown ? 30 : 0
+                    clip: true
+                    radius: 15
+                    color: Theme.alpha(Theme.primaryContainer, 0.55)
+                    border.width: 1
+                    border.color: Theme.alpha(Theme.primary, 0.35)
+
+                    Behavior on Layout.preferredHeight { SpringAnimation { spring: Motion.morphSpring; damping: 0.78; epsilon: 0.5 } }
+                    Behavior on opacity { NumberAnimation { duration: Motion.fast; easing.type: Easing.OutCubic } }
+
+                    RowLayout {
+                        anchors.fill: parent
+                        anchors.leftMargin: 12
+                        anchors.rightMargin: 12
+                        spacing: 8
+
+                        Rectangle {
+                            width: 7
+                            height: 7
+                            radius: 3.5
+                            color: Theme.primary
+                            SequentialAnimation on opacity {
+                                running: wifiStatusBanner.shown
+                                loops: Animation.Infinite
+                                NumberAnimation { from: 1.0; to: 0.3; duration: 550; easing.type: Easing.InOutSine }
+                                NumberAnimation { from: 0.3; to: 1.0; duration: 550; easing.type: Easing.InOutSine }
+                            }
+                        }
+
+                        Text {
+                            Layout.fillWidth: true
+                            elide: Text.ElideRight
+                            text: SystemStatus.wifiStatusMsg
+                            color: Theme.fgPrimaryContainer
+                            font.family: Theme.fontSans
+                            font.pixelSize: 11
+                            font.weight: Font.Medium
+                        }
+                    }
                 }
 
                 Rectangle {
-                    visible: !SystemStatus.wifiEnabled || SystemStatus.wifiNetworks.length === 0
+                    id: wifiEmptyCard
+                    readonly property bool shown: !SystemStatus.wifiEnabled || wifiModel.count === 0
+                    visible: opacity > 0.01
+                    opacity: shown ? 1.0 : 0.0
                     Layout.fillWidth: true
-                    Layout.preferredHeight: 68
+                    Layout.preferredHeight: shown ? 68 : 0
+                    clip: true
                     radius: Theme.radiusLarge
                     color: Theme.surfaceContainerHigh
+
+                    Behavior on Layout.preferredHeight { SpringAnimation { spring: Motion.morphSpring; damping: 0.78; epsilon: 0.5 } }
+                    Behavior on opacity { NumberAnimation { duration: Motion.medium; easing.type: Easing.OutCubic } }
+
                     Text {
                         anchors.centerIn: parent
                         text: !SystemStatus.wifiEnabled
@@ -1323,18 +1419,64 @@ PanelWindow {
                     }
                 }
 
-                Repeater {
-                    model: SystemStatus.wifiEnabled ? SystemStatus.wifiNetworks.slice(0, 7) : []
+                ListView {
+                    id: wifiListView
+                    Layout.fillWidth: true
+                    Layout.preferredHeight: contentHeight
+                    visible: Layout.preferredHeight > 0.5
+                    interactive: false
+                    clip: true
+                    spacing: 6
+                    model: wifiModel
+
+                    Behavior on Layout.preferredHeight { SpringAnimation { spring: Motion.morphSpring; damping: 0.78; epsilon: 0.5 } }
+
+                    add: Transition {
+                        ParallelAnimation {
+                            NumberAnimation { property: "opacity"; from: 0.0; to: 1.0; duration: Motion.medium; easing.type: Easing.OutCubic }
+                            NumberAnimation { property: "scale"; from: 0.90; to: 1.0; duration: Motion.medium; easing.type: Easing.OutBack }
+                        }
+                    }
+                    remove: Transition {
+                        ParallelAnimation {
+                            NumberAnimation { property: "opacity"; to: 0.0; duration: Motion.fast; easing.type: Easing.InCubic }
+                            NumberAnimation { property: "scale"; to: 0.90; duration: Motion.fast; easing.type: Easing.InCubic }
+                        }
+                    }
+                    displaced: Transition {
+                        SpringAnimation { properties: "x,y"; spring: 10.0; damping: 0.72; epsilon: 0.4 }
+                    }
+                    move: Transition {
+                        SpringAnimation { properties: "x,y"; spring: 9.0; damping: 0.70; epsilon: 0.4 }
+                    }
+                    moveDisplaced: Transition {
+                        SpringAnimation { properties: "x,y"; spring: 10.0; damping: 0.72; epsilon: 0.4 }
+                    }
 
                     delegate: Rectangle {
-                        required property var modelData
-                        Layout.fillWidth: true
-                        Layout.preferredHeight: 46
-                        radius: modelData.inUse ? 18 : 14
-                        color: modelData.inUse
+                        id: wifiTile
+                        required property string ssid
+                        required property bool inUse
+                        required property int signal
+                        required property bool secured
+                        readonly property bool isConnecting: SystemStatus.wifiConnectingSsid === ssid && !inUse
+
+                        width: wifiListView.width
+                        height: 46
+                        radius: inUse ? 18 : 14
+                        border.width: isConnecting ? 1.5 : 0
+                        border.color: isConnecting ? Theme.alpha(Theme.primary, 0.75) : "transparent"
+                        color: inUse
                             ? Theme.primaryContainer
-                            : (wm.containsMouse ? Theme.surfaceContainerHighest : Theme.surfaceContainerHigh)
-                        Behavior on color { ColorAnimation { duration: Motion.fast } }
+                            : (isConnecting
+                                ? Theme.alpha(Theme.primaryContainer, 0.42)
+                                : (wm.containsMouse ? Theme.surfaceContainerHighest : Theme.surfaceContainerHigh))
+                        scale: wm.pressed ? 0.97 : 1.0
+
+                        Behavior on color { ColorAnimation { duration: Motion.medium; easing.type: Easing.OutCubic } }
+                        Behavior on border.color { ColorAnimation { duration: Motion.fast } }
+                        Behavior on radius { SpringAnimation { spring: Motion.morphSpring; damping: Motion.morphDamping } }
+                        Behavior on scale { SpringAnimation { spring: Motion.spatialSpring; damping: Motion.spatialDamping } }
 
                         RowLayout {
                             anchors.fill: parent
@@ -1343,8 +1485,9 @@ PanelWindow {
                             spacing: 10
 
                             Text {
-                                text: modelData.signal >= 85 ? "󰤨" : (modelData.signal >= 65 ? "󰤥" : (modelData.signal >= 40 ? "󰤢" : "󰤟"))
-                                color: modelData.inUse ? Theme.fgPrimaryContainer : Theme.fgSurface
+                                text: wifiTile.signal >= 85 ? "󰤨" : (wifiTile.signal >= 65 ? "󰤥" : (wifiTile.signal >= 40 ? "󰤢" : "󰤟"))
+                                color: wifiTile.inUse ? Theme.fgPrimaryContainer : (wifiTile.isConnecting ? Theme.primary : Theme.fgSurface)
+                                Behavior on color { ColorAnimation { duration: Motion.medium } }
                                 font.family: Theme.fontMono
                                 font.pixelSize: 16
                             }
@@ -1355,23 +1498,40 @@ PanelWindow {
                                 Text {
                                     Layout.fillWidth: true
                                     elide: Text.ElideRight
-                                    text: modelData.ssid
-                                    color: modelData.inUse ? Theme.fgPrimaryContainer : Theme.fgSurface
+                                    text: wifiTile.ssid
+                                    color: wifiTile.inUse ? Theme.fgPrimaryContainer : Theme.fgSurface
+                                    Behavior on color { ColorAnimation { duration: Motion.medium } }
                                     font.family: Theme.fontSans
                                     font.pixelSize: 12
-                                    font.weight: modelData.inUse ? Font.DemiBold : Font.Normal
+                                    font.weight: (wifiTile.inUse || wifiTile.isConnecting) ? Font.DemiBold : Font.Normal
                                 }
                                 Text {
-                                    visible: modelData.inUse
-                                    text: "Connected · click to disconnect"
-                                    color: Theme.alpha(Theme.fgPrimaryContainer, 0.8)
+                                    readonly property bool showSub: wifiTile.inUse || wifiTile.isConnecting
+                                    Layout.preferredHeight: showSub ? implicitHeight : 0
+                                    opacity: showSub ? 1.0 : 0.0
+                                    clip: true
+                                    text: wifiTile.isConnecting ? "Connecting..." : "Connected · click to disconnect"
+                                    color: wifiTile.inUse
+                                        ? Theme.alpha(Theme.fgPrimaryContainer, 0.8)
+                                        : Theme.primary
                                     font.family: Theme.fontSans
                                     font.pixelSize: 10
+
+                                    Behavior on Layout.preferredHeight { NumberAnimation { duration: Motion.fast; easing.type: Easing.OutCubic } }
+                                    Behavior on opacity { NumberAnimation { duration: Motion.fast; easing.type: Easing.OutCubic } }
+                                    SequentialAnimation on opacity {
+                                        running: wifiTile.isConnecting
+                                        loops: Animation.Infinite
+                                        NumberAnimation { from: 1.0; to: 0.45; duration: 600; easing.type: Easing.InOutSine }
+                                        NumberAnimation { from: 0.45; to: 1.0; duration: 600; easing.type: Easing.InOutSine }
+                                    }
                                 }
                             }
 
                             Text {
-                                visible: modelData.secured && !modelData.inUse
+                                opacity: (wifiTile.secured && !wifiTile.inUse) ? 1.0 : 0.0
+                                visible: opacity > 0.01
+                                Behavior on opacity { NumberAnimation { duration: Motion.fast } }
                                 text: "󰌾"
                                 color: Theme.fgSurfaceVariant
                                 font.family: Theme.fontMono
@@ -1379,8 +1539,9 @@ PanelWindow {
                             }
 
                             Text {
-                                text: modelData.signal + "%"
-                                color: modelData.inUse ? Theme.fgPrimaryContainer : Theme.fgSurfaceVariant
+                                text: wifiTile.signal + "%"
+                                color: wifiTile.inUse ? Theme.fgPrimaryContainer : Theme.fgSurfaceVariant
+                                Behavior on color { ColorAnimation { duration: Motion.medium } }
                                 font.family: Theme.fontSans
                                 font.pixelSize: 10
                             }
@@ -1393,13 +1554,13 @@ PanelWindow {
                             cursorShape: Qt.PointingHandCursor
                             acceptedButtons: Qt.LeftButton | Qt.RightButton
                             onClicked: mouse => {
-                                if (modelData.inUse) {
-                                    SystemStatus.disconnectWifi(modelData.ssid);
-                                } else if (mouse.button === Qt.RightButton && modelData.secured) {
-                                    qsWin.passwordTargetSsid = modelData.ssid;
+                                if (wifiTile.inUse) {
+                                    SystemStatus.disconnectWifi(wifiTile.ssid);
+                                } else if (mouse.button === Qt.RightButton && wifiTile.secured) {
+                                    qsWin.passwordTargetSsid = wifiTile.ssid;
                                     wifiPwInput.forceActiveFocus();
                                 } else {
-                                    SystemStatus.connectWifi(modelData.ssid, "");
+                                    SystemStatus.connectWifi(wifiTile.ssid, "");
                                 }
                             }
                         }
@@ -1409,16 +1570,113 @@ PanelWindow {
 
             // --- BLUETOOTH DEVICE LIST ---
             ColumnLayout {
+                id: btSection
                 visible: qsWin.activePage === "bluetooth"
                 Layout.fillWidth: true
                 spacing: 6
 
+                ListModel { id: btModel }
+
+                function syncBtModel() {
+                    const list = (SystemStatus.btAvailable && SystemStatus.btPowered)
+                        ? SystemStatus.btDevices.slice(0, 7)
+                        : [];
+                    const nextKeys = new Set(list.map(d => d.mac));
+                    for (let i = btModel.count - 1; i >= 0; i--) {
+                        if (!nextKeys.has(btModel.get(i).mac)) {
+                            btModel.remove(i);
+                        }
+                    }
+                    for (let target = 0; target < list.length; target++) {
+                        const dev = list[target];
+                        let cur = -1;
+                        for (let j = 0; j < btModel.count; j++) {
+                            if (btModel.get(j).mac === dev.mac) { cur = j; break; }
+                        }
+                        if (cur === -1) {
+                            btModel.insert(target, {
+                                mac: dev.mac,
+                                name: dev.name,
+                                connected: Boolean(dev.connected)
+                            });
+                        } else {
+                            if (cur !== target) btModel.move(cur, target, 1);
+                            btModel.setProperty(target, "name", dev.name);
+                            btModel.setProperty(target, "connected", Boolean(dev.connected));
+                        }
+                    }
+                }
+
+                Component.onCompleted: syncBtModel()
+                Connections {
+                    target: SystemStatus
+                    function onBtDevicesChanged() { btSection.syncBtModel(); }
+                    function onBtPoweredChanged() { btSection.syncBtModel(); }
+                    function onBtAvailableChanged() { btSection.syncBtModel(); }
+                }
+
+                // Animated "Connecting..." / status banner
                 Rectangle {
-                    visible: !SystemStatus.btAvailable || !SystemStatus.btPowered || SystemStatus.btDevices.length === 0
+                    id: btStatusBanner
+                    readonly property bool shown: SystemStatus.btStatusMsg.length > 0
+                    visible: opacity > 0.01
+                    opacity: shown ? 1.0 : 0.0
                     Layout.fillWidth: true
-                    Layout.preferredHeight: 68
+                    Layout.preferredHeight: shown ? 30 : 0
+                    clip: true
+                    radius: 15
+                    color: Theme.alpha(Theme.primaryContainer, 0.55)
+                    border.width: 1
+                    border.color: Theme.alpha(Theme.primary, 0.35)
+
+                    Behavior on Layout.preferredHeight { SpringAnimation { spring: Motion.morphSpring; damping: 0.78; epsilon: 0.5 } }
+                    Behavior on opacity { NumberAnimation { duration: Motion.fast; easing.type: Easing.OutCubic } }
+
+                    RowLayout {
+                        anchors.fill: parent
+                        anchors.leftMargin: 12
+                        anchors.rightMargin: 12
+                        spacing: 8
+
+                        Rectangle {
+                            width: 7
+                            height: 7
+                            radius: 3.5
+                            color: Theme.primary
+                            SequentialAnimation on opacity {
+                                running: btStatusBanner.shown
+                                loops: Animation.Infinite
+                                NumberAnimation { from: 1.0; to: 0.3; duration: 550; easing.type: Easing.InOutSine }
+                                NumberAnimation { from: 0.3; to: 1.0; duration: 550; easing.type: Easing.InOutSine }
+                            }
+                        }
+
+                        Text {
+                            Layout.fillWidth: true
+                            elide: Text.ElideRight
+                            text: SystemStatus.btStatusMsg
+                            color: Theme.fgPrimaryContainer
+                            font.family: Theme.fontSans
+                            font.pixelSize: 11
+                            font.weight: Font.Medium
+                        }
+                    }
+                }
+
+                Rectangle {
+                    id: btEmptyCard
+                    readonly property bool shown: !SystemStatus.btAvailable || !SystemStatus.btPowered || btModel.count === 0
+                    visible: opacity > 0.01
+                    opacity: shown ? 1.0 : 0.0
+                    Layout.fillWidth: true
+                    Layout.preferredHeight: shown ? 68 : 0
+                    clip: true
                     radius: Theme.radiusLarge
                     color: Theme.surfaceContainerHigh
+
+                    Behavior on Layout.preferredHeight { SpringAnimation { spring: Motion.morphSpring; damping: 0.78; epsilon: 0.5 } }
+                    Behavior on opacity { NumberAnimation { duration: Motion.medium; easing.type: Easing.OutCubic } }
+
                     Text {
                         anchors.centerIn: parent
                         text: !SystemStatus.btAvailable
@@ -1432,18 +1690,63 @@ PanelWindow {
                     }
                 }
 
-                Repeater {
-                    model: (SystemStatus.btAvailable && SystemStatus.btPowered) ? SystemStatus.btDevices.slice(0, 7) : []
+                ListView {
+                    id: btListView
+                    Layout.fillWidth: true
+                    Layout.preferredHeight: contentHeight
+                    visible: Layout.preferredHeight > 0.5
+                    interactive: false
+                    clip: true
+                    spacing: 6
+                    model: btModel
+
+                    Behavior on Layout.preferredHeight { SpringAnimation { spring: Motion.morphSpring; damping: 0.78; epsilon: 0.5 } }
+
+                    add: Transition {
+                        ParallelAnimation {
+                            NumberAnimation { property: "opacity"; from: 0.0; to: 1.0; duration: Motion.medium; easing.type: Easing.OutCubic }
+                            NumberAnimation { property: "scale"; from: 0.90; to: 1.0; duration: Motion.medium; easing.type: Easing.OutBack }
+                        }
+                    }
+                    remove: Transition {
+                        ParallelAnimation {
+                            NumberAnimation { property: "opacity"; to: 0.0; duration: Motion.fast; easing.type: Easing.InCubic }
+                            NumberAnimation { property: "scale"; to: 0.90; duration: Motion.fast; easing.type: Easing.InCubic }
+                        }
+                    }
+                    displaced: Transition {
+                        SpringAnimation { properties: "x,y"; spring: 10.0; damping: 0.72; epsilon: 0.4 }
+                    }
+                    move: Transition {
+                        SpringAnimation { properties: "x,y"; spring: 9.0; damping: 0.70; epsilon: 0.4 }
+                    }
+                    moveDisplaced: Transition {
+                        SpringAnimation { properties: "x,y"; spring: 10.0; damping: 0.72; epsilon: 0.4 }
+                    }
 
                     delegate: Rectangle {
-                        required property var modelData
-                        Layout.fillWidth: true
-                        Layout.preferredHeight: 46
-                        radius: modelData.connected ? 18 : 14
-                        color: modelData.connected
+                        id: btTile
+                        required property string mac
+                        required property string name
+                        required property bool connected
+                        readonly property bool isConnecting: SystemStatus.btConnectingMac === mac && !connected
+
+                        width: btListView.width
+                        height: 46
+                        radius: connected ? 18 : 14
+                        border.width: isConnecting ? 1.5 : 0
+                        border.color: isConnecting ? Theme.alpha(Theme.primary, 0.75) : "transparent"
+                        color: connected
                             ? Theme.primaryContainer
-                            : (bm.containsMouse ? Theme.surfaceContainerHighest : Theme.surfaceContainerHigh)
-                        Behavior on color { ColorAnimation { duration: Motion.fast } }
+                            : (isConnecting
+                                ? Theme.alpha(Theme.primaryContainer, 0.42)
+                                : (bm.containsMouse ? Theme.surfaceContainerHighest : Theme.surfaceContainerHigh))
+                        scale: bm.pressed ? 0.97 : 1.0
+
+                        Behavior on color { ColorAnimation { duration: Motion.medium; easing.type: Easing.OutCubic } }
+                        Behavior on border.color { ColorAnimation { duration: Motion.fast } }
+                        Behavior on radius { SpringAnimation { spring: Motion.morphSpring; damping: Motion.morphDamping } }
+                        Behavior on scale { SpringAnimation { spring: Motion.spatialSpring; damping: Motion.spatialDamping } }
 
                         RowLayout {
                             anchors.fill: parent
@@ -1452,8 +1755,9 @@ PanelWindow {
                             spacing: 10
 
                             Text {
-                                text: modelData.connected ? "󰂱" : "󰂯"
-                                color: modelData.connected ? Theme.fgPrimaryContainer : Theme.fgSurface
+                                text: btTile.connected ? "󰂱" : "󰂯"
+                                color: btTile.connected ? Theme.fgPrimaryContainer : (btTile.isConnecting ? Theme.primary : Theme.fgSurface)
+                                Behavior on color { ColorAnimation { duration: Motion.medium } }
                                 font.family: Theme.fontMono
                                 font.pixelSize: 16
                             }
@@ -1464,19 +1768,30 @@ PanelWindow {
                                 Text {
                                     Layout.fillWidth: true
                                     elide: Text.ElideRight
-                                    text: modelData.name
-                                    color: modelData.connected ? Theme.fgPrimaryContainer : Theme.fgSurface
+                                    text: btTile.name
+                                    color: btTile.connected ? Theme.fgPrimaryContainer : Theme.fgSurface
+                                    Behavior on color { ColorAnimation { duration: Motion.medium } }
                                     font.family: Theme.fontSans
                                     font.pixelSize: 12
-                                    font.weight: modelData.connected ? Font.DemiBold : Font.Normal
+                                    font.weight: (btTile.connected || btTile.isConnecting) ? Font.DemiBold : Font.Normal
                                 }
                                 Text {
-                                    text: modelData.connected ? "Connected · click to disconnect" : "Click to connect"
-                                    color: modelData.connected
+                                    text: btTile.isConnecting
+                                        ? "Connecting..."
+                                        : (btTile.connected ? "Connected · click to disconnect" : "Click to connect")
+                                    color: btTile.connected
                                         ? Theme.alpha(Theme.fgPrimaryContainer, 0.8)
-                                        : Theme.fgSurfaceVariant
+                                        : (btTile.isConnecting ? Theme.primary : Theme.fgSurfaceVariant)
+                                    Behavior on color { ColorAnimation { duration: Motion.medium } }
                                     font.family: Theme.fontSans
                                     font.pixelSize: 10
+
+                                    SequentialAnimation on opacity {
+                                        running: btTile.isConnecting
+                                        loops: Animation.Infinite
+                                        NumberAnimation { from: 1.0; to: 0.45; duration: 600; easing.type: Easing.InOutSine }
+                                        NumberAnimation { from: 0.45; to: 1.0; duration: 600; easing.type: Easing.InOutSine }
+                                    }
                                 }
                             }
                         }
@@ -1486,7 +1801,7 @@ PanelWindow {
                             anchors.fill: parent
                             hoverEnabled: true
                             cursorShape: Qt.PointingHandCursor
-                            onClicked: SystemStatus.toggleBtDevice(modelData.mac, modelData.connected)
+                            onClicked: SystemStatus.toggleBtDevice(btTile.mac, btTile.connected)
                         }
                     }
                 }

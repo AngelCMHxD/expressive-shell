@@ -314,6 +314,7 @@ Singleton {
     property var wifiNetworks: []
     property bool wifiScanning: false
     property string wifiStatusMsg: ""
+    property string wifiConnectingSsid: ""
 
     function wifiIconForSignal(sig) {
         if (!wifiEnabled) return "󰤭";
@@ -394,6 +395,7 @@ Singleton {
             onRead: line => { if (line.trim()) root.wifiStatusMsg = line.trim(); }
         }
         onExited: code => {
+            root.wifiConnectingSsid = "";
             if (code === 0) root.wifiStatusMsg = "";
             refreshStatusSoon.restart();
             refreshWifiNetworks(false);
@@ -428,6 +430,7 @@ Singleton {
 
     function connectWifi(ssid, password) {
         if (!ssid) return;
+        wifiConnectingSsid = ssid;
         wifiStatusMsg = "Connecting to " + ssid + "...";
         if (wifiConnectProc.running) wifiConnectProc.running = false;
         if (password && password.length > 0) {
@@ -461,6 +464,7 @@ Singleton {
     property string btConnectedName: ""
     property bool btScanning: false
     property string btStatusMsg: ""
+    property string btConnectingMac: ""
 
     property var _btBuf: []
 
@@ -567,11 +571,32 @@ Singleton {
         btScanProc.running = true;
     }
 
+    Process {
+        id: btConnectProc
+        stderr: SplitParser {
+            onRead: line => { if (line.trim()) root.btStatusMsg = line.trim(); }
+        }
+        onExited: code => {
+            root.btConnectingMac = "";
+            if (code === 0) root.btStatusMsg = "";
+            refreshStatusSoon.restart();
+            refreshBtDevices();
+        }
+    }
+
     function toggleBtDevice(mac, connected) {
         if (!mac) return;
-        Quickshell.execDetached(["bluetoothctl", connected ? "disconnect" : "connect", mac]);
-        refreshStatusSoon.restart();
-        refreshBtSoon.restart();
+        if (!connected) {
+            btConnectingMac = mac;
+            const dev = (btDevices || []).find(d => d.mac === mac);
+            btStatusMsg = "Connecting to " + (dev ? dev.name : mac) + "...";
+        } else {
+            btConnectingMac = "";
+            btStatusMsg = "";
+        }
+        if (btConnectProc.running) btConnectProc.running = false;
+        btConnectProc.command = ["bluetoothctl", connected ? "disconnect" : "connect", mac];
+        btConnectProc.running = true;
     }
 
     Timer {
