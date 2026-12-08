@@ -9,6 +9,66 @@ import "components"
 ShellRoot {
     id: root
 
+    property bool _restarting: false
+    property string _qtIconTheme: ""
+    property bool _qtIconThemeInit: false
+    property string _gtkIconTheme: ""
+    property bool _gtkIconThemeInit: false
+
+    function _parseIniKey(content, key) {
+        const re = new RegExp("^\\s*" + key + "\\s*=\\s*(.+?)\\s*$", "m");
+        const m = String(content || "").match(re);
+        return m ? m[1].trim() : "";
+    }
+
+    function restartShell() {
+        if (root._restarting) return;
+        root._restarting = true;
+        Quickshell.execDetached(["sh", "-c", "sleep 0.15 && exec qs"]);
+        Qt.quit();
+    }
+
+    Timer {
+        id: iconRestartTimer
+        interval: 300
+        repeat: false
+        onTriggered: root.restartShell()
+    }
+
+    FileView {
+        id: qt6ctWatch
+        path: Quickshell.env("HOME") + "/.config/qt6ct/qt6ct.conf"
+        watchChanges: true
+        onFileChanged: reload()
+        onLoaded: {
+            const theme = root._parseIniKey(text(), "icon_theme");
+            if (!root._qtIconThemeInit) {
+                root._qtIconTheme = theme;
+                root._qtIconThemeInit = true;
+            } else if (theme !== root._qtIconTheme) {
+                root._qtIconTheme = theme;
+                iconRestartTimer.restart();
+            }
+        }
+    }
+
+    FileView {
+        id: gtk3Watch
+        path: Quickshell.env("HOME") + "/.config/gtk-3.0/settings.ini"
+        watchChanges: true
+        onFileChanged: reload()
+        onLoaded: {
+            const theme = root._parseIniKey(text(), "gtk-icon-theme-name");
+            if (!root._gtkIconThemeInit) {
+                root._gtkIconTheme = theme;
+                root._gtkIconThemeInit = true;
+            } else if (theme !== root._gtkIconTheme) {
+                root._gtkIconTheme = theme;
+                iconRestartTimer.restart();
+            }
+        }
+    }
+
     // Native Wayland session lock (automatically spans all monitors)
     LockScreen {}
 
@@ -131,8 +191,14 @@ ShellRoot {
                 "  cycleDock                    Cycle dock mode (always -> popup -> off)",
                 "  setDock <always|popup|off>   Set dock mode explicitly",
                 "  testNotification             Send a test notification toast",
-                "  pushMockNotification <json>  Push a custom JSON notification"
+                "  pushMockNotification <json>  Push a custom JSON notification",
+                "  restart                      Restart the shell to refresh icons/theme"
             ].join("\n");
+        }
+
+        function restart(): string {
+            iconRestartTimer.restart();
+            return "restarting";
         }
 
         function lock(): string {
