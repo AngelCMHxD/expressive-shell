@@ -113,12 +113,13 @@ PanelWindow {
         // =====================================================================
         Rectangle {
             id: clockPill
+            readonly property bool calOpen: ShellState.activeOverlay === "calendar" && Umbriel.isFocusedOutput(modelData)
             anchors.left: parent.left
             anchors.verticalCenter: parent.verticalCenter
             height: 26
             width: clockRow.implicitWidth + 16
             radius: Theme.radiusPill
-            color: ShellState.activeOverlay === "calendar"
+            color: calOpen
                 ? Theme.primary
                 : (clockMouse.containsMouse ? Theme.alpha(Theme.surfaceContainerHigh, 0.75) : "transparent")
 
@@ -131,7 +132,7 @@ PanelWindow {
 
                 Text {
                     text: SystemStatus.timeShort
-                    color: ShellState.activeOverlay === "calendar" ? Theme.fgPrimary : Theme.fgSurface
+                    color: clockPill.calOpen ? Theme.fgPrimary : Theme.fgSurface
                     font.family: Theme.fontSans
                     font.pixelSize: 12
                     font.weight: Font.DemiBold
@@ -140,7 +141,7 @@ PanelWindow {
 
                 Text {
                     text: SystemStatus.dateShort
-                    color: ShellState.activeOverlay === "calendar" ? Theme.alpha(Theme.fgPrimary, 0.85) : Theme.fgSurfaceVariant
+                    color: clockPill.calOpen ? Theme.alpha(Theme.fgPrimary, 0.85) : Theme.fgSurfaceVariant
                     font.family: Theme.fontSans
                     font.pixelSize: 12
                     font.weight: Font.Medium
@@ -584,7 +585,7 @@ PanelWindow {
             // Expressive Shell Live Media Pill (stays visible when paused in dark style; left circle toggles play/pause)
             ClippingRectangle {
                 id: mediaPill
-                readonly property bool mediaOpen: ShellState.activeOverlay === "media"
+                readonly property bool mediaOpen: ShellState.activeOverlay === "media" && Umbriel.isFocusedOutput(modelData)
                 readonly property bool isBright: mediaOpen || Media.isPlaying
                 readonly property bool showPlayBtn: mediaPillM.containsMouse || mediaPlayM.containsMouse
 
@@ -912,7 +913,7 @@ PanelWindow {
             Rectangle {
                 id: kbPill
                 visible: ShellState.isTopBarItemEnabled("keyboard") && Umbriel.hasMultipleKeyboardLayouts
-                readonly property bool kbOpen: ShellState.activeOverlay === "keyboard"
+                readonly property bool kbOpen: ShellState.activeOverlay === "keyboard" && Umbriel.isFocusedOutput(modelData)
 
                 Layout.preferredWidth: Math.max(24, kbCodeTxt.implicitWidth + 10)
                 Layout.preferredHeight: 24
@@ -954,7 +955,7 @@ PanelWindow {
             Rectangle {
                 id: bellPill
                 visible: ShellState.isTopBarItemEnabled("notifications")
-                readonly property bool notifOpen: ShellState.activeOverlay === "notifications"
+                readonly property bool notifOpen: ShellState.activeOverlay === "notifications" && Umbriel.isFocusedOutput(modelData)
 
                 Layout.preferredWidth: 24
                 Layout.preferredHeight: 24
@@ -1021,7 +1022,7 @@ PanelWindow {
             Rectangle {
                 id: statusPill
                 visible: ShellState.isTopBarItemEnabled("status")
-                readonly property bool qsOpen: ShellState.activeOverlay === "quicksettings"
+                readonly property bool qsOpen: ShellState.activeOverlay === "quicksettings" && Umbriel.isFocusedOutput(modelData)
                 readonly property color iconFg: qsOpen ? Theme.fgPrimary : Theme.fgSurface
 
                 Layout.preferredHeight: 24

@@ -14,7 +14,7 @@ PanelWindow {
     required property var modelData
     screen: modelData
 
-    readonly property bool isOpen: ShellState.activeOverlay === "umbriel"
+    readonly property bool isOpen: ShellState.activeOverlay === "umbriel" && Umbriel.isFocusedOutput(modelData)
     property bool windowVisible: false
     property string activeCategory: "layout"
     property string displayedCategory: "layout"
@@ -418,6 +418,7 @@ PanelWindow {
                         Layout.bottomMargin: 16
                         contentWidth: width
                         contentHeight: umbSettings.implicitHeight
+                        interactive: !umbSettings.draggingMonitor
                         clip: true
                         boundsBehavior: Flickable.StopAtBounds
 

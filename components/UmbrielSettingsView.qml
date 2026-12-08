@@ -14,6 +14,7 @@ ColumnLayout {
     property var cfgData: ({})
     property bool loaded: false
     property bool saving: false
+    property bool draggingMonitor: false
     property string statusMsg: ""
     property bool statusIsError: false
 
@@ -1839,6 +1840,7 @@ ColumnLayout {
                 }
                 draftPositions = map;
                 hasUnsaved = false;
+                dispCanvas.refreshBounds();
             }
 
             Connections {
@@ -1871,31 +1873,70 @@ ColumnLayout {
 
             function snapPosition(cname, rawX, rawY, w, h) {
                 const outs = root.cfgData.outputs || [];
-                const thresh = 160;
-                let bestX = rawX;
-                let bestY = rawY;
-                let bestDx = thresh + 1;
-                let bestDy = thresh + 1;
-
+                const others = [];
                 for (let i = 0; i < outs.length; i++) {
-                    const o = outs[i];
-                    if (o.config_name === cname) continue;
-                    const op = getPos(o);
-                    const ow = o.logical_w || 1920;
-                    const oh = o.logical_h || 1080;
+                    if (outs[i].config_name === cname) continue;
+                    const op = getPos(outs[i]);
+                    others.push({
+                        x: op.x,
+                        y: op.y,
+                        w: outs[i].logical_w || 1920,
+                        h: outs[i].logical_h || 1080
+                    });
+                }
+                if (others.length === 0) return { x: 0, y: 0 };
 
-                    const xCands = [op.x + ow, op.x - w, op.x, op.x + ow - w];
-                    for (let k = 0; k < xCands.length; k++) {
-                        const d = Math.abs(rawX - xCands[k]);
-                        if (d < bestDx) { bestDx = d; bestX = xCands[k]; }
+                function overlapsAny(cx, cy) {
+                    for (let i = 0; i < others.length; i++) {
+                        const o = others[i];
+                        if (cx < o.x + o.w && cx + w > o.x && cy < o.y + o.h && cy + h > o.y) {
+                            return true;
+                        }
                     }
-                    const yCands = [op.y + oh, op.y - h, op.y, op.y + oh - h];
-                    for (let k = 0; k < yCands.length; k++) {
-                        const d = Math.abs(rawY - yCands[k]);
-                        if (d < bestDy) { bestDy = d; bestY = yCands[k]; }
+                    return false;
+                }
+
+                function clamp(v, lo, hi) { return Math.max(lo, Math.min(hi, v)); }
+                function magnetAlign(val, targets) {
+                    for (let i = 0; i < targets.length; i++) {
+                        if (Math.abs(val - targets[i]) <= 70) return targets[i];
+                    }
+                    return val;
+                }
+
+                const minOverlap = 120;
+                let best = null;
+                let bestDist = 1e18;
+
+                for (let i = 0; i < others.length; i++) {
+                    const o = others[i];
+                    const yMin = o.y - h + Math.min(minOverlap, h, o.h);
+                    const yMax = o.y + o.h - Math.min(minOverlap, h, o.h);
+                    const xMin = o.x - w + Math.min(minOverlap, w, o.w);
+                    const xMax = o.x + o.w - Math.min(minOverlap, w, o.w);
+
+                    const yAl = magnetAlign(clamp(rawY, yMin, yMax), [o.y, o.y + o.h - h, o.y + (o.h - h) / 2]);
+                    const xAl = magnetAlign(clamp(rawX, xMin, xMax), [o.x, o.x + o.w - w, o.x + (o.w - w) / 2]);
+
+                    const cands = [
+                        { x: o.x + o.w, y: yAl }, // Right of o
+                        { x: o.x - w,   y: yAl }, // Left of o
+                        { x: xAl,       y: o.y + o.h }, // Below o
+                        { x: xAl,       y: o.y - h }    // Above o
+                    ];
+
+                    for (let k = 0; k < cands.length; k++) {
+                        const c = cands[k];
+                        if (overlapsAny(c.x, c.y)) continue;
+                        const d = Math.hypot(c.x - rawX, c.y - rawY);
+                        if (d < bestDist) {
+                            bestDist = d;
+                            best = c;
+                        }
                     }
                 }
-                return { x: Math.round(bestX), y: Math.round(bestY) };
+                if (!best) return { x: Math.round(rawX), y: Math.round(rawY) };
+                return { x: Math.round(best.x), y: Math.round(best.y) };
             }
 
             function saveLayout() {
@@ -1920,10 +1961,27 @@ ColumnLayout {
                 border.color: Theme.alpha(Theme.outlineVariant, 0.5)
                 clip: true
 
-                readonly property var bounds: arrangeCard.computeBounds()
-                readonly property real spanW: Math.max(1920, (bounds.maxX - bounds.minX) + 900)
-                readonly property real spanH: Math.max(1080, (bounds.maxY - bounds.minY) + 700)
-                readonly property real fitScale: Math.min((width - 40) / spanW, (height - 32) / spanH)
+                property var frozenBounds: ({ minX: 0, minY: 0, maxX: 1920, maxY: 1080 })
+                property real dragZoom: root.draggingMonitor ? 0.68 : 1.0
+                Behavior on dragZoom { SpringAnimation { spring: 8.5; damping: 0.80; epsilon: 0.002 } }
+
+                function refreshBounds() {
+                    if (!root.draggingMonitor) {
+                        frozenBounds = arrangeCard.computeBounds();
+                    }
+                }
+                Component.onCompleted: refreshBounds()
+                Connections {
+                    target: root
+                    function onDraggingMonitorChanged() {
+                        if (!root.draggingMonitor) dispCanvas.refreshBounds();
+                    }
+                }
+
+                readonly property var bounds: frozenBounds
+                readonly property real spanW: Math.max(1920, (bounds.maxX - bounds.minX) + 500)
+                readonly property real spanH: Math.max(1080, (bounds.maxY - bounds.minY) + 400)
+                readonly property real fitScale: Math.min((width - 36) / spanW, (height - 28) / spanH)
                 readonly property real originX: width / 2 - ((bounds.minX + bounds.maxX) / 2) * fitScale
                 readonly property real originY: height / 2 - ((bounds.minY + bounds.maxY) / 2) * fitScale
 
@@ -1942,34 +2000,38 @@ ColumnLayout {
                     }
                 }
 
-                Repeater {
-                    model: root.cfgData.outputs || []
-                    delegate: Rectangle {
-                        id: monTile
-                        required property var modelData
-                        readonly property var pos: arrangeCard.getPos(modelData)
-                        readonly property int lw: modelData.logical_w || 1920
-                        readonly property int lh: modelData.logical_h || 1080
-                        readonly property bool isSel: arrangeCard.selectedOut === modelData.config_name
-                        property bool dragging: false
+                Item {
+                    id: dispStage
+                    anchors.fill: parent
+                    scale: dispCanvas.dragZoom
+                    transformOrigin: Item.Center
 
-                        x: dispCanvas.originX + pos.x * dispCanvas.fitScale
-                        y: dispCanvas.originY + pos.y * dispCanvas.fitScale
-                        width: Math.max(64, lw * dispCanvas.fitScale)
-                        height: Math.max(40, lh * dispCanvas.fitScale)
-                        radius: 10
-                        z: dragging ? 20 : (isSel ? 10 : 1)
-                        color: dragging
-                            ? Theme.primaryContainer
-                            : (isSel ? Theme.alpha(Theme.primaryContainer, 0.78) : Theme.surfaceContainerHigh)
-                        border.width: (dragging || isSel) ? 2 : 1.5
-                        border.color: (dragging || isSel) ? Theme.primary : Theme.outlineVariant
-                        scale: dragging ? 1.03 : 1.0
+                    Repeater {
+                        model: root.cfgData.outputs || []
+                        delegate: Rectangle {
+                            id: monTile
+                            required property var modelData
+                            readonly property var pos: arrangeCard.getPos(modelData)
+                            readonly property int lw: modelData.logical_w || 1920
+                            readonly property int lh: modelData.logical_h || 1080
+                            readonly property bool isSel: arrangeCard.selectedOut === modelData.config_name
+                            property bool dragging: false
 
-                        Behavior on x { enabled: !monTile.dragging; SpringAnimation { spring: 9.0; damping: 0.78; epsilon: 0.4 } }
-                        Behavior on y { enabled: !monTile.dragging; SpringAnimation { spring: 9.0; damping: 0.78; epsilon: 0.4 } }
-                        Behavior on scale { SpringAnimation { spring: Motion.spatialSpring; damping: Motion.spatialDamping } }
-                        Behavior on color { ColorAnimation { duration: Motion.fast } }
+                            x: dispCanvas.originX + pos.x * dispCanvas.fitScale
+                            y: dispCanvas.originY + pos.y * dispCanvas.fitScale
+                            width: Math.max(24, lw * dispCanvas.fitScale)
+                            height: Math.max(16, lh * dispCanvas.fitScale)
+                            radius: 10
+                            z: dragging ? 20 : (isSel ? 10 : 1)
+                            color: dragging
+                                ? Theme.primaryContainer
+                                : (isSel ? Theme.alpha(Theme.primaryContainer, 0.78) : Theme.surfaceContainerHigh)
+                            border.width: (dragging || isSel) ? 2 : 1.5
+                            border.color: (dragging || isSel) ? Theme.primary : Theme.outlineVariant
+
+                            Behavior on x { enabled: !monTile.dragging && !root.draggingMonitor; SpringAnimation { spring: 9.0; damping: 0.78; epsilon: 0.4 } }
+                            Behavior on y { enabled: !monTile.dragging && !root.draggingMonitor; SpringAnimation { spring: 9.0; damping: 0.78; epsilon: 0.4 } }
+                            Behavior on color { ColorAnimation { duration: Motion.fast } }
 
                         Column {
                             anchors.centerIn: parent
@@ -2006,6 +2068,7 @@ ColumnLayout {
 
                         MouseArea {
                             anchors.fill: parent
+                            preventStealing: true
                             cursorShape: monTile.dragging ? Qt.ClosedHandCursor : Qt.OpenHandCursor
                             property real startMouseX: 0
                             property real startMouseY: 0
@@ -2015,17 +2078,18 @@ ColumnLayout {
 
                             onPressed: mouse => {
                                 arrangeCard.selectedOut = modelData.config_name;
-                                const pt = mapToItem(dispCanvas, mouse.x, mouse.y);
+                                const pt = mapToItem(dispStage, mouse.x, mouse.y);
                                 startMouseX = pt.x;
                                 startMouseY = pt.y;
                                 startLogX = monTile.pos.x;
                                 startLogY = monTile.pos.y;
                                 moved = false;
                                 monTile.dragging = true;
+                                root.draggingMonitor = true;
                             }
                             onPositionChanged: mouse => {
                                 if (!monTile.dragging) return;
-                                const pt = mapToItem(dispCanvas, mouse.x, mouse.y);
+                                const pt = mapToItem(dispStage, mouse.x, mouse.y);
                                 const dx = (pt.x - startMouseX) / Math.max(0.01, dispCanvas.fitScale);
                                 const dy = (pt.y - startMouseY) / Math.max(0.01, dispCanvas.fitScale);
                                 if (!moved && Math.hypot(pt.x - startMouseX, pt.y - startMouseY) < 3) return;
@@ -2044,14 +2108,21 @@ ColumnLayout {
                             }
                             onReleased: {
                                 monTile.dragging = false;
+                                root.draggingMonitor = false;
                                 if (moved && (root.cfgData.outputs || []).length > 1) {
                                     arrangeCard.saveLayout();
                                 } else if (moved) {
                                     arrangeCard.resetDraft();
                                 }
                             }
+                            onCanceled: {
+                                monTile.dragging = false;
+                                root.draggingMonitor = false;
+                                arrangeCard.resetDraft();
+                            }
                         }
                     }
+                }
                 }
             }
 

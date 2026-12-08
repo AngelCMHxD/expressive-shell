@@ -171,6 +171,21 @@ Singleton {
         return s.replace(/[^A-Za-z0-9]/g, "").slice(0, 2).toUpperCase() || s.slice(0, 2).toUpperCase();
     }
 
+    readonly property string focusedOutput: {
+        const fws = (workspaces || []).find(ws => ws.focused);
+        if (fws && fws.output) return fws.output;
+        const fw = (windows || []).find(w => w.focused || w.active);
+        if (fw && fw.output) return fw.output;
+        const aws = (workspaces || []).find(ws => ws.active);
+        if (aws && aws.output) return aws.output;
+        return "";
+    }
+
+    function isFocusedOutput(screen) {
+        if (!screen || !focusedOutput) return true;
+        return screen.name === focusedOutput;
+    }
+
     function workspacesForOutput(outputName) {
         return workspaces.filter(ws => !outputName || ws.output === outputName);
     }

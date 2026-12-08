@@ -14,7 +14,7 @@ PanelWindow {
     required property var modelData
     screen: modelData
 
-    readonly property bool isOpen: ShellState.activeOverlay === "wallpapers"
+    readonly property bool isOpen: ShellState.activeOverlay === "wallpapers" && Umbriel.isFocusedOutput(modelData)
     property bool windowVisible: false
     property bool morphStart: false
     property bool morphBehaviorsEnabled: false

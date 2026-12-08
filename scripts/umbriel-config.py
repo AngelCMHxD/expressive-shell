@@ -497,6 +497,11 @@ def apply_updates(payload: dict) -> dict:
             tgt = set_toml_key(tgt, sec, "position", [nx, ny])
         if target_is_outputs and out_text is not None:
             out_text = tgt
+            cfg = tomllib.loads(text)
+            opt_files = [str(x) for x in cfg.get("include", {}).get("optional", {}).get("files", [])]
+            if "outputs.toml" not in opt_files:
+                opt_files.append("outputs.toml")
+                text = set_toml_key(text, "include.optional", "files", opt_files)
         else:
             text = tgt
 
@@ -512,6 +517,11 @@ def apply_updates(payload: dict) -> dict:
                 tgt = set_toml_key(tgt, sec, k, payload[k])
         if target_is_outputs and out_text is not None:
             out_text = tgt
+            cfg = tomllib.loads(text)
+            opt_files = [str(x) for x in cfg.get("include", {}).get("optional", {}).get("files", [])]
+            if "outputs.toml" not in opt_files:
+                opt_files.append("outputs.toml")
+                text = set_toml_key(text, "include.optional", "files", opt_files)
         else:
             text = tgt
 

@@ -14,7 +14,7 @@ PanelWindow {
     required property var modelData
     screen: modelData
 
-    readonly property bool isOpen: ShellState.activeOverlay === "quicksettings"
+    readonly property bool isOpen: ShellState.activeOverlay === "quicksettings" && Umbriel.isFocusedOutput(modelData)
     property bool windowVisible: false
     property bool morphStart: false
     property bool morphBehaviorsEnabled: false

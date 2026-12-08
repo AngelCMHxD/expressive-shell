@@ -11,7 +11,7 @@ PanelWindow {
     required property var modelData
     screen: modelData
 
-    readonly property bool isOpen: ShellState.activeOverlay === "calendar"
+    readonly property bool isOpen: ShellState.activeOverlay === "calendar" && Umbriel.isFocusedOutput(modelData)
     property bool windowVisible: false
     visible: windowVisible
 
