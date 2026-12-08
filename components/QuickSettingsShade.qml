@@ -1275,6 +1275,11 @@ PanelWindow {
                     target: SystemStatus
                     function onWifiNetworksChanged() { wifiSection.syncWifiModel(); }
                     function onWifiEnabledChanged() { wifiSection.syncWifiModel(); }
+                    function onWifiPasswordRequired(ssid) {
+                        qsWin.passwordTargetSsid = ssid;
+                        wifiPwInput.text = "";
+                        wifiPwInput.forceActiveFocus();
+                    }
                 }
 
                 // Inline Wi-Fi password bar when connecting to a secured network

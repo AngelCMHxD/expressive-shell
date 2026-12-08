@@ -386,17 +386,35 @@ Singleton {
         }
     }
 
+    signal wifiPasswordRequired(string ssid)
+
     Process {
         id: wifiConnectProc
+        property string _targetSsid: ""
+        property string _errBuf: ""
         stdout: SplitParser {
             onRead: line => { if (line.trim()) root.wifiStatusMsg = line.trim(); }
         }
         stderr: SplitParser {
-            onRead: line => { if (line.trim()) root.wifiStatusMsg = line.trim(); }
+            onRead: line => {
+                const t = line.trim();
+                if (t) {
+                    wifiConnectProc._errBuf += " " + t;
+                    root.wifiStatusMsg = t;
+                }
+            }
         }
         onExited: code => {
+            const ssid = wifiConnectProc._targetSsid;
+            const err = wifiConnectProc._errBuf;
+            wifiConnectProc._errBuf = "";
             root.wifiConnectingSsid = "";
-            if (code === 0) root.wifiStatusMsg = "";
+            if (code === 0) {
+                root.wifiStatusMsg = "";
+            } else if (ssid && /secrets|psk|password|802-11-wireless-security/i.test(err)) {
+                root.wifiStatusMsg = "";
+                root.wifiPasswordRequired(ssid);
+            }
             refreshStatusSoon.restart();
             refreshWifiNetworks(false);
         }
@@ -433,6 +451,8 @@ Singleton {
         wifiConnectingSsid = ssid;
         wifiStatusMsg = "Connecting to " + ssid + "...";
         if (wifiConnectProc.running) wifiConnectProc.running = false;
+        wifiConnectProc._targetSsid = ssid;
+        wifiConnectProc._errBuf = "";
         if (password && password.length > 0) {
             wifiConnectProc.command = ["nmcli", "dev", "wifi", "connect", ssid, "password", password];
         } else {
