@@ -98,6 +98,10 @@ ShellRoot {
                 modelData: screenScope.modelData
             }
 
+            UmbrielSettingsPopup {
+                modelData: screenScope.modelData
+            }
+
             AppContextMenu {
                 modelData: screenScope.modelData
             }
@@ -122,7 +126,7 @@ ShellRoot {
                 "  toggle <target>              Toggle an overlay or setting:",
                 "                                 launcher, clipboard, wallpapers, quicksettings,",
                 "                                 notifications, calendar, keyboard, media,",
-                "                                 session, screenshot, colorpicker, sysmon, theme, widgets, awww",
+                "                                 session, screenshot, colorpicker, sysmon, umbriel, theme, widgets, awww",
                 "  nextWallpaper                Switch to the next random wallpaper",
                 "  cycleDock                    Cycle dock mode (always -> popup -> off)",
                 "  setDock <always|popup|off>   Set dock mode explicitly",
@@ -180,7 +184,7 @@ ShellRoot {
             if (key === "launcher" || key === "clipboard" || key === "wallpapers"
                 || key === "quicksettings" || key === "notifications"
                 || key === "calendar" || key === "keyboard"
-                || key === "media" || key === "session") {
+                || key === "media" || key === "session" || key === "umbriel") {
                 ShellState.toggleOverlay(key);
                 return ShellState.activeOverlay;
             }

@@ -1195,7 +1195,6 @@ PanelWindow {
                             else if (qsWin.activePage === "bluetooth") SystemStatus.scanBluetooth();
                             else if (qsWin.activePage === "audio") SystemStatus.refreshAudioDetails();
                             else if (qsWin.activePage === "templates") ShellState.syncTemplates();
-                            else if (qsWin.activePage === "templates") ShellState.refreshTemplates();
                         }
                     }
                 }
@@ -3427,6 +3426,51 @@ PanelWindow {
                         hoverEnabled: true
                         cursorShape: Qt.PointingHandCursor
                         onClicked: qsWin.openSubPage("customize")
+                    }
+                }
+
+                // Umbriel compositor settings button
+                Rectangle {
+                    visible: qsWin.displayedSettingsTab === "system"
+                    Layout.fillWidth: true
+                    Layout.preferredHeight: 50
+                    radius: 18
+                    color: umbBtnM.containsMouse ? Theme.surfaceContainerHighest : Theme.surfaceContainerHigh
+                    Behavior on color { ColorAnimation { duration: Motion.fast } }
+
+                    RowLayout {
+                        anchors.fill: parent
+                        anchors.leftMargin: 14
+                        anchors.rightMargin: 14
+                        spacing: 10
+
+                        Text { text: "󰖲"; color: Theme.primary; font.family: Theme.fontMono; font.pixelSize: 16 }
+                        Column {
+                            Layout.fillWidth: true
+                            spacing: 1
+                            Text {
+                                text: "Umbriel compositor"
+                                color: Theme.fgSurface
+                                font.family: Theme.fontSans
+                                font.pixelSize: 12
+                                font.weight: Font.Medium
+                            }
+                            Text {
+                                text: "Layout, blur, effects, keybinds & displays"
+                                color: Theme.fgSurfaceVariant
+                                font.family: Theme.fontSans
+                                font.pixelSize: 10
+                            }
+                        }
+                        Text { text: "󰅂"; color: Theme.fgSurfaceVariant; font.family: Theme.fontMono; font.pixelSize: 16 }
+                    }
+
+                    MouseArea {
+                        id: umbBtnM
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: ShellState.toggleOverlay("umbriel")
                     }
                 }
 
