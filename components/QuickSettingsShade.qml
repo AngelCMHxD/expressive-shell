@@ -1326,7 +1326,9 @@ PanelWindow {
                 // Power toggle pill (Wi-Fi / Bluetooth only)
                 Rectangle {
                     visible: qsWin.activePage === "wifi" || qsWin.activePage === "bluetooth"
-                    readonly property bool isOn: qsWin.activePage === "wifi" ? SystemStatus.wifiEnabled : SystemStatus.btPowered
+                    readonly property bool isOn: qsWin.activePage === "wifi"
+                        ? (SystemStatus.hasWifi ? SystemStatus.wifiEnabled : SystemStatus.ethernetConnected)
+                        : SystemStatus.btPowered
                     Layout.preferredHeight: 30
                     Layout.preferredWidth: 52
                     radius: 15
@@ -1360,35 +1362,42 @@ PanelWindow {
             }
 
             // --- ETHERNET DETAILS (when no Wi-Fi adapter is present) ---
-            Rectangle {
+            ColumnLayout {
                 visible: qsWin.activePage === "wifi" && !SystemStatus.hasWifi
                 Layout.fillWidth: true
-                Layout.preferredHeight: ethCol.implicitHeight + 24
-                radius: 18
-                color: Theme.surfaceContainerHigh
+                spacing: 8
 
-                ColumnLayout {
-                    id: ethCol
-                    anchors.left: parent.left
-                    anchors.right: parent.right
-                    anchors.top: parent.top
-                    anchors.margins: 12
-                    spacing: 8
+                // Connection header card
+                Rectangle {
+                    Layout.fillWidth: true
+                    Layout.preferredHeight: 62
+                    radius: 18
+                    color: Theme.surfaceContainerHigh
 
                     RowLayout {
-                        Layout.fillWidth: true
-                        spacing: 10
+                        anchors.fill: parent
+                        anchors.leftMargin: 12
+                        anchors.rightMargin: 14
+                        spacing: 12
 
-                        Text {
-                            text: SystemStatus.ethernetConnected ? "󰈁" : "󰈂"
-                            color: SystemStatus.ethernetConnected ? Theme.primary : Theme.fgSurfaceVariant
-                            font.family: Theme.fontMono
-                            font.pixelSize: 20
+                        Rectangle {
+                            Layout.preferredWidth: 38
+                            Layout.preferredHeight: 38
+                            radius: 19
+                            color: SystemStatus.ethernetConnected ? Theme.primaryContainer : Theme.surfaceContainerHighest
+
+                            Text {
+                                anchors.centerIn: parent
+                                text: SystemStatus.ethernetConnected ? "󰈁" : "󰈂"
+                                color: SystemStatus.ethernetConnected ? Theme.fgPrimaryContainer : Theme.fgSurfaceVariant
+                                font.family: Theme.fontMono
+                                font.pixelSize: 18
+                            }
                         }
 
                         ColumnLayout {
                             Layout.fillWidth: true
-                            spacing: 1
+                            spacing: 2
                             Text {
                                 text: SystemStatus.ethernetConnection || (SystemStatus.ethernetConnected ? "Wired connection" : "Ethernet")
                                 color: Theme.fgSurface
@@ -1399,34 +1408,96 @@ PanelWindow {
                                 Layout.fillWidth: true
                             }
                             Text {
-                                text: SystemStatus.ethernetConnected ? "Connected" : "Disconnected"
+                                text: SystemStatus.ethernetDevice ? (SystemStatus.ethernetDevice + " · Wired") : "No interface detected"
+                                color: Theme.fgSurfaceVariant
+                                font.family: Theme.fontMono
+                                font.pixelSize: 10
+                            }
+                        }
+
+                        Rectangle {
+                            height: 22
+                            width: ethStatusTxt.implicitWidth + 14
+                            radius: 11
+                            color: SystemStatus.ethernetConnected ? Theme.alpha(Theme.primary, 0.2) : Theme.surfaceContainerHighest
+                            Text {
+                                id: ethStatusTxt
+                                anchors.centerIn: parent
+                                text: SystemStatus.ethernetConnected ? "Online" : "Offline"
                                 color: SystemStatus.ethernetConnected ? Theme.primary : Theme.fgSurfaceVariant
                                 font.family: Theme.fontSans
-                                font.pixelSize: 11
+                                font.pixelSize: 10
+                                font.weight: Font.DemiBold
+                            }
+                        }
+                    }
+                }
+
+                // 2-column M3 metric tiles
+                GridLayout {
+                    Layout.fillWidth: true
+                    columns: 2
+                    rowSpacing: 8
+                    columnSpacing: 8
+
+                    // IPv4 tile
+                    Rectangle {
+                        Layout.fillWidth: true
+                        Layout.preferredHeight: 58
+                        radius: 16
+                        color: Theme.surfaceContainerHigh
+
+                        ColumnLayout {
+                            anchors.fill: parent
+                            anchors.margins: 11
+                            spacing: 2
+                            Text {
+                                text: "IPv4 Address"
+                                color: Theme.fgSurfaceVariant
+                                font.family: Theme.fontSans
+                                font.pixelSize: 10
+                                font.weight: Font.Medium
+                            }
+                            Text {
+                                text: SystemStatus.ethernetIp || "—"
+                                color: Theme.fgSurface
+                                font.family: Theme.fontMono
+                                font.pixelSize: 12
+                                font.weight: Font.DemiBold
+                                elide: Text.ElideRight
+                                Layout.fillWidth: true
                             }
                         }
                     }
 
+                    // Link speed tile
                     Rectangle {
                         Layout.fillWidth: true
-                        Layout.preferredHeight: 1
-                        color: Theme.alpha(Theme.outlineVariant, 0.4)
-                    }
+                        Layout.preferredHeight: 58
+                        radius: 16
+                        color: Theme.surfaceContainerHigh
 
-                    GridLayout {
-                        Layout.fillWidth: true
-                        columns: 2
-                        rowSpacing: 4
-                        columnSpacing: 12
-
-                        Text { text: "Interface"; color: Theme.fgSurfaceVariant; font.family: Theme.fontSans; font.pixelSize: 11 }
-                        Text { text: SystemStatus.ethernetDevice || "—"; color: Theme.fgSurface; font.family: Theme.fontMono; font.pixelSize: 11; Layout.alignment: Qt.AlignRight }
-
-                        Text { text: "IPv4"; color: Theme.fgSurfaceVariant; font.family: Theme.fontSans; font.pixelSize: 11 }
-                        Text { text: SystemStatus.ethernetIp || "—"; color: Theme.fgSurface; font.family: Theme.fontMono; font.pixelSize: 11; Layout.alignment: Qt.AlignRight }
-
-                        Text { text: "Link speed"; color: Theme.fgSurfaceVariant; font.family: Theme.fontSans; font.pixelSize: 11 }
-                        Text { text: SystemStatus.ethernetSpeed || "—"; color: Theme.fgSurface; font.family: Theme.fontMono; font.pixelSize: 11; Layout.alignment: Qt.AlignRight }
+                        ColumnLayout {
+                            anchors.fill: parent
+                            anchors.margins: 11
+                            spacing: 2
+                            Text {
+                                text: "Link Speed"
+                                color: Theme.fgSurfaceVariant
+                                font.family: Theme.fontSans
+                                font.pixelSize: 10
+                                font.weight: Font.Medium
+                            }
+                            Text {
+                                text: SystemStatus.ethernetSpeed || "—"
+                                color: Theme.fgSurface
+                                font.family: Theme.fontMono
+                                font.pixelSize: 12
+                                font.weight: Font.DemiBold
+                                elide: Text.ElideRight
+                                Layout.fillWidth: true
+                            }
+                        }
                     }
                 }
             }
