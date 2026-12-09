@@ -1,5 +1,6 @@
 import QtQuick
 import QtQuick.Layouts
+import QtQuick.Effects
 import Quickshell
 import Quickshell.Io
 import Quickshell.Wayland
@@ -337,6 +338,7 @@ Scope {
 
             // Wallpaper renders from shared image cache at full opacity (matches the pre-lock curtain 1:1)
             Image {
+                id: lockBgImg
                 anchors.fill: parent
                 source: Wallpaper.currentWallpaper ? ("file://" + Wallpaper.currentWallpaper) : ""
                 fillMode: Image.PreserveAspectCrop
@@ -344,6 +346,17 @@ Scope {
                 cache: true
                 sourceSize: Qt.size(lockSurface.screen ? lockSurface.screen.width : 1920, lockSurface.screen ? lockSurface.screen.height : 1080)
                 smooth: implicitWidth >= 1280 && !Wallpaper.currentWallpaper.toLowerCase().endsWith(".gif")
+            }
+
+            // Smooth wallpaper blur when the password card appears
+            MultiEffect {
+                anchors.fill: lockBgImg
+                source: lockBgImg
+                blurEnabled: true
+                blurMax: 60
+                blur: authCard.authVisible ? 0.85 : 0.0
+                visible: blur > 0.01
+                Behavior on blur { NumberAnimation { duration: 240; easing.type: Easing.OutCubic } }
             }
 
             // Frosted atmospheric scrim at full opacity from frame 0 (matches the pre-lock curtain 1:1)
@@ -408,11 +421,10 @@ Scope {
                     }
                 }
 
-                // Main centered M3 Expressive Lock Layout
-                ColumnLayout {
+                // Independently anchored M3 Expressive Lock Layout (zero layout shifts)
+                Item {
                     id: mainCol
-                    anchors.centerIn: parent
-                    spacing: 28
+                    anchors.fill: parent
 
                     scale: lockSurface.activeView ? 1.0 : 0.88
                     transform: Translate {
@@ -421,10 +433,56 @@ Scope {
                     }
                     Behavior on scale { SpringAnimation { spring: 7.5; damping: 0.38; epsilon: 0.004 } }
 
-                // Giant M3 Expressive Clock & Date
+                // Top: Fingerprint indicator (if hardware present) + Giant M3 Expressive Clock & Date
                 ColumnLayout {
-                    Layout.alignment: Qt.AlignHCenter
+                    id: clockCol
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    y: Math.round(parent.height * 0.14)
                     spacing: 2
+
+                    // Fixed-height fingerprint watching indicator above the clock (zero layout shift)
+                    Item {
+                        Layout.alignment: Qt.AlignHCenter
+                        Layout.preferredHeight: 36
+                        Layout.preferredWidth: Math.max(36, fpTopRow.implicitWidth)
+
+                        Row {
+                            id: fpTopRow
+                            anchors.centerIn: parent
+                            spacing: 8
+                            readonly property bool fpShown: SystemStatus.hasFingerprint && (lockScope.fprintActive || lockScope.fprintHint.length > 0)
+                            visible: opacity > 0.01
+                            opacity: fpShown ? 1.0 : 0.0
+                            Behavior on opacity { NumberAnimation { duration: Motion.fast } }
+
+                            Text {
+                                id: fpTopIcon
+                                text: "󰈷"
+                                color: lockScope.fprintHint.length > 0 ? Theme.error : Theme.primary
+                                font.family: Theme.fontMono
+                                font.pixelSize: 28
+                                anchors.verticalCenter: parent.verticalCenter
+
+                                SequentialAnimation on opacity {
+                                    running: lockScope.fprintActive && lockScope.fprintHint.length === 0
+                                    loops: Animation.Infinite
+                                    NumberAnimation { from: 1.0; to: 0.45; duration: 1100; easing.type: Easing.InOutSine }
+                                    NumberAnimation { from: 0.45; to: 1.0; duration: 1100; easing.type: Easing.InOutSine }
+                                    onStopped: fpTopIcon.opacity = 1.0
+                                }
+                            }
+
+                            Text {
+                                visible: lockScope.fprintHint.length > 0
+                                text: lockScope.fprintHint
+                                color: Theme.error
+                                font.family: Theme.fontSans
+                                font.pixelSize: 11
+                                font.weight: Font.Medium
+                                anchors.verticalCenter: parent.verticalCenter
+                            }
+                        }
+                    }
 
                     Text {
                         Layout.alignment: Qt.AlignHCenter
@@ -445,19 +503,30 @@ Scope {
                     }
                 }
 
-                // Frosted M3E Unlock Card (smooth spring height resize when status pill appears/disappears)
+                // Middle: Frosted M3E Unlock Card (hidden until typing; independently anchored for zero layout shifts)
                 Rectangle {
                     id: authCard
-                    Layout.alignment: Qt.AlignHCenter
-                    Layout.preferredWidth: 340
-                    Layout.preferredHeight: authCol.implicitHeight + 36
+                    readonly property bool authVisible: pwInput.text.length > 0
+                        || lockScope.authenticating
+                        || lockScope.statusMessage.length > 0
+                        || lockScope.isError
+
+                    anchors.centerIn: parent
+                    width: 340
+                    height: authCol.implicitHeight + 36
                     radius: Theme.radiusExtraLarge
                     color: Theme.alpha(Theme.surfaceContainer, 0.84)
                     border.width: 1
                     border.color: lockScope.isError ? Theme.error : Theme.glassBorder
                     clip: true
 
-                    Behavior on Layout.preferredHeight {
+                    transformOrigin: Item.Center
+                    opacity: authVisible ? 1.0 : 0.0
+                    scale: authVisible ? 1.0 : 0.86
+
+                    Behavior on opacity { NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
+                    Behavior on scale { SpringAnimation { spring: Motion.spatialSpring; damping: Motion.spatialDamping } }
+                    Behavior on height {
                         SpringAnimation { spring: Motion.morphSpring; damping: Motion.morphDamping }
                     }
                     Behavior on border.color { ColorAnimation { duration: Motion.fast } }
@@ -872,35 +941,13 @@ Scope {
                     }
                 }
 
-                // Fingerprint sensor status pill (parallel fprintd-verify)
-                Row {
-                    visible: lockScope.fprintActive || lockScope.fprintHint.length > 0
-                    Layout.alignment: Qt.AlignHCenter
-                    spacing: 6
-
-                    Text {
-                        text: "󰈷"
-                        color: lockScope.fprintHint.length > 0 ? Theme.error : Theme.primary
-                        font.family: Theme.fontMono
-                        font.pixelSize: 16
-                        anchors.verticalCenter: parent.verticalCenter
-                    }
-
-                    Text {
-                        text: lockScope.fprintHint.length > 0 ? lockScope.fprintHint : "Touch fingerprint sensor"
-                        color: lockScope.fprintHint.length > 0 ? Theme.error : Theme.fgSurfaceVariant
-                        font.family: Theme.fontSans
-                        font.pixelSize: 11
-                        font.weight: Font.Medium
-                        anchors.verticalCenter: parent.verticalCenter
-                    }
-                }
-
-                // Shared Android M3 Expressive Lockscreen Media Card
+                // Bottom: Shared Android M3 Expressive Lockscreen Media Card (independently anchored)
                 MediaCard {
-                    Layout.alignment: Qt.AlignHCenter
-                    Layout.preferredWidth: 340
-                    Layout.preferredHeight: 128
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    anchors.bottom: parent.bottom
+                    anchors.bottomMargin: Math.round(Math.max(48, parent.height * 0.08))
+                    width: 340
+                    height: 128
                     cardRadius: Theme.radiusExtraLarge
                     animateWave: ShellState.locked
                 }
