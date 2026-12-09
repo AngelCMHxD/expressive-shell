@@ -1406,10 +1406,12 @@ Scope {
 
                         Rectangle {
                             enabled: !card.editMode
-                            opacity: (nwRowHover.hovered || nwDelM.containsMouse) ? 1.0 : 0.0
-                            visible: opacity > 0.01
-                            width: 18; height: 18; radius: 9
-                            color: nwDelM.containsMouse ? Theme.error : "transparent"
+                            visible: !card.editMode
+                            opacity: nwDelM.containsMouse ? 1.0 : (nwRowHover.hovered ? 0.95 : 0.55)
+                            Layout.preferredWidth: 20
+                            Layout.preferredHeight: 20
+                            radius: 10
+                            color: nwDelM.containsMouse ? Theme.error : Theme.alpha(Theme.fgSurface, nwRowHover.hovered ? 0.12 : 0.06)
                             Behavior on opacity { NumberAnimation { duration: Motion.fast } }
                             Behavior on color { ColorAnimation { duration: Motion.fast } }
                             Text { anchors.centerIn: parent; text: "󰅖"; color: nwDelM.containsMouse ? Theme.fgError : Theme.fgSurfaceVariant; font.family: Theme.fontMono; font.pixelSize: 10 }
