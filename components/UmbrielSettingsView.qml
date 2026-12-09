@@ -211,6 +211,7 @@ ColumnLayout {
 
     // Autostart editor state
     property string newAutostartCmd: ""
+    property int editingAutostartIdx: -1
 
     readonly property string scriptPath: Quickshell.shellPath("scripts/umbriel-config.py")
 
@@ -240,6 +241,7 @@ ColumnLayout {
 
     onVisibleChanged: {
         if (visible) reload();
+        else editingAutostartIdx = -1;
     }
 
     Timer {
@@ -2463,32 +2465,161 @@ ColumnLayout {
         }
 
         UmbrielCard {
+            id: autoCard
             title: "Autostart Commands"
+
+            function addAutostartCmd() {
+                const cmd = autoInput.text.trim();
+                if (!cmd) return;
+                const cur = root.val("general", "autostart", []).slice();
+                cur.push(cmd);
+                autoInput.text = "";
+                root.newAutostartCmd = "";
+                root.editingAutostartIdx = -1;
+                root.setKey("general", "autostart", cur);
+            }
 
             Repeater {
                 model: root.val("general", "autostart", [])
                 delegate: Rectangle {
+                    id: autoRow
                     required property string modelData
                     required property int index
+                    readonly property bool isEditing: root.editingAutostartIdx === index
+
+                    function startEdit() {
+                        root.editingAutostartIdx = index;
+                        editAutoInput.text = modelData;
+                        editAutoInput.forceActiveFocus();
+                        editAutoInput.cursorPosition = editAutoInput.text.length;
+                    }
+
+                    function commitEdit() {
+                        const cmd = editAutoInput.text.trim();
+                        root.editingAutostartIdx = -1;
+                        if (!cmd || cmd === modelData) return;
+                        const cur = root.val("general", "autostart", []).slice();
+                        if (index >= 0 && index < cur.length) {
+                            cur[index] = cmd;
+                            root.setKey("general", "autostart", cur);
+                        }
+                    }
+
                     Layout.fillWidth: true
                     height: 34
                     radius: 10
                     color: Theme.surfaceContainerHigh
+                    border.width: isEditing ? 1.5 : 0
+                    border.color: Theme.primary
 
                     RowLayout {
                         anchors.fill: parent
                         anchors.leftMargin: 10
                         anchors.rightMargin: 6
                         spacing: 6
-                        Text {
+
+                        Item {
                             Layout.fillWidth: true
-                            elide: Text.ElideRight
-                            text: modelData
+                            Layout.fillHeight: true
+                            visible: !autoRow.isEditing
+
+                            Text {
+                                anchors.fill: parent
+                                verticalAlignment: Text.AlignVCenter
+                                elide: Text.ElideRight
+                                text: modelData
+                                color: Theme.fgSurface
+                                font.family: Theme.fontMono
+                                font.pixelSize: 11
+                            }
+
+                            MouseArea {
+                                anchors.fill: parent
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: autoRow.startEdit()
+                            }
+                        }
+
+                        TextInput {
+                            id: editAutoInput
+                            Layout.fillWidth: true
+                            Layout.fillHeight: true
+                            visible: autoRow.isEditing
+                            verticalAlignment: TextInput.AlignVCenter
                             color: Theme.fgSurface
                             font.family: Theme.fontMono
                             font.pixelSize: 11
+                            selectByMouse: true
+                            clip: true
+                            onAccepted: autoRow.commitEdit()
+                            Keys.onEscapePressed: event => {
+                                root.editingAutostartIdx = -1;
+                                event.accepted = true;
+                            }
                         }
+
                         Rectangle {
+                            visible: autoRow.isEditing
+                            width: 24; height: 24; radius: 12
+                            color: saveAutoM.containsMouse ? Theme.primary : Theme.primaryContainer
+                            Text {
+                                anchors.centerIn: parent
+                                text: "󰄬"
+                                color: saveAutoM.containsMouse ? Theme.fgPrimary : Theme.fgPrimaryContainer
+                                font.family: Theme.fontMono
+                                font.pixelSize: 11
+                            }
+                            MouseArea {
+                                id: saveAutoM
+                                anchors.fill: parent
+                                hoverEnabled: true
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: autoRow.commitEdit()
+                            }
+                        }
+
+                        Rectangle {
+                            visible: autoRow.isEditing
+                            width: 24; height: 24; radius: 12
+                            color: cancelAutoM.containsMouse ? Theme.surfaceContainerHighest : "transparent"
+                            Text {
+                                anchors.centerIn: parent
+                                text: "󰅖"
+                                color: Theme.fgSurfaceVariant
+                                font.family: Theme.fontMono
+                                font.pixelSize: 11
+                            }
+                            MouseArea {
+                                id: cancelAutoM
+                                anchors.fill: parent
+                                hoverEnabled: true
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: root.editingAutostartIdx = -1
+                            }
+                        }
+
+                        Rectangle {
+                            visible: !autoRow.isEditing
+                            width: 24; height: 24; radius: 12
+                            color: editAutoM.containsMouse ? Theme.primaryContainer : "transparent"
+                            Text {
+                                anchors.centerIn: parent
+                                text: "󰏫"
+                                color: editAutoM.containsMouse ? Theme.fgPrimaryContainer : Theme.fgSurfaceVariant
+                                font.family: Theme.fontMono
+                                font.pixelSize: 11
+                            }
+                            MouseArea {
+                                id: editAutoM
+                                anchors.fill: parent
+                                hoverEnabled: true
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: autoRow.startEdit()
+                            }
+                        }
+
+                        Rectangle {
+                            visible: !autoRow.isEditing
                             width: 24; height: 24; radius: 12
                             color: delAutoM.containsMouse ? Theme.error : "transparent"
                             Text { anchors.centerIn: parent; text: "󰅖"; color: delAutoM.containsMouse ? Theme.fgError : Theme.fgSurfaceVariant; font.family: Theme.fontMono; font.pixelSize: 11 }
@@ -2498,6 +2629,7 @@ ColumnLayout {
                                 hoverEnabled: true
                                 cursorShape: Qt.PointingHandCursor
                                 onClicked: {
+                                    root.editingAutostartIdx = -1;
                                     const cur = root.val("general", "autostart", []).slice();
                                     cur.splice(index, 1);
                                     root.setKey("general", "autostart", cur);
@@ -2516,6 +2648,8 @@ ColumnLayout {
                     height: 34
                     radius: 10
                     color: Theme.surfaceContainerHigh
+                    border.width: autoInput.activeFocus ? 1.5 : 0
+                    border.color: Theme.primary
                     TextInput {
                         id: autoInput
                         anchors.fill: parent
@@ -2525,8 +2659,10 @@ ColumnLayout {
                         color: Theme.fgSurface
                         font.family: Theme.fontMono
                         font.pixelSize: 11
+                        selectByMouse: true
                         clip: true
                         onTextChanged: root.newAutostartCmd = text
+                        onAccepted: autoCard.addAutostartCmd()
                         Text {
                             anchors.verticalCenter: parent.verticalCenter
                             visible: autoInput.text.length === 0
@@ -2544,14 +2680,7 @@ ColumnLayout {
                     MouseArea {
                         anchors.fill: parent
                         cursorShape: Qt.PointingHandCursor
-                        onClicked: {
-                            const cmd = root.newAutostartCmd.trim();
-                            if (!cmd) return;
-                            const cur = root.val("general", "autostart", []).slice();
-                            cur.push(cmd);
-                            autoInput.text = "";
-                            root.setKey("general", "autostart", cur);
-                        }
+                        onClicked: autoCard.addAutostartCmd()
                     }
                 }
             }
