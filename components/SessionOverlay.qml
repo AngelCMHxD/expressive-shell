@@ -92,7 +92,7 @@ PanelWindow {
 
     // Dedicated namespace outside Umbriel's blur rule so the background behind the menu isn't blurred
     WlrLayershell.namespace: "expressive-session"
-    WlrLayershell.layer: WlrLayer.Overlay
+    WlrLayershell.layer: WlrLayer.Top
     WlrLayershell.keyboardFocus: isOpen ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
 
     // Click outside to close (no blurred/dimmed fullscreen backdrop)

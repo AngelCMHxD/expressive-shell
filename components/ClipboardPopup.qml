@@ -47,7 +47,7 @@ PanelWindow {
     color: "transparent"
 
     WlrLayershell.namespace: "expressive-clipboard"
-    WlrLayershell.layer: WlrLayer.Overlay
+    WlrLayershell.layer: WlrLayer.Top
     WlrLayershell.keyboardFocus: isOpen ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
 
     property bool hasCliphist: true

@@ -95,7 +95,7 @@ PanelWindow {
     color: "transparent"
 
     WlrLayershell.namespace: "expressive-wallpapers"
-    WlrLayershell.layer: WlrLayer.Overlay
+    WlrLayershell.layer: WlrLayer.Top
     WlrLayershell.keyboardFocus: isOpen ? WlrKeyboardFocus.OnDemand : WlrKeyboardFocus.None
 
     MouseArea {

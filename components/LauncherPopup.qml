@@ -64,7 +64,7 @@ PanelWindow {
     color: "transparent"
 
     WlrLayershell.namespace: "expressive-launcher"
-    WlrLayershell.layer: WlrLayer.Overlay
+    WlrLayershell.layer: WlrLayer.Top
     WlrLayershell.keyboardFocus: isOpen ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
 
     property string query: ""
