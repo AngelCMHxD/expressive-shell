@@ -526,13 +526,14 @@ ColumnLayout {
                 Behavior on color { ColorAnimation { duration: Motion.fast } }
                 Rectangle {
                     anchors.verticalCenter: parent.verticalCenter
-                    x: checked ? (parent.width - width - 3) : 3
-                    width: togM.pressed ? 20 : 16
+                    readonly property real targetWidth: togM.pressed ? 20 : 16
+                    x: checked ? (parent.width - targetWidth - 3) : 3
+                    width: targetWidth
                     height: 16
                     radius: 8
                     color: checked ? Theme.fgPrimary : Theme.fgSurfaceVariant
-                    Behavior on x { SpringAnimation { spring: Motion.morphSpring; damping: Motion.morphDamping } }
-                    Behavior on width { SpringAnimation { spring: Motion.morphSpring; damping: Motion.morphDamping } }
+                    Behavior on x { SpringAnimation { spring: 10.5; damping: 0.70; epsilon: 0.1 } }
+                    Behavior on width { SpringAnimation { spring: 10.5; damping: 0.70; epsilon: 0.1 } }
                     Behavior on color { ColorAnimation { duration: Motion.fast } }
                 }
             }
