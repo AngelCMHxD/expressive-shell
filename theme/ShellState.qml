@@ -28,6 +28,7 @@ Singleton {
     property int _activeNightLightKelvin: 6500
     property int _pendingNightLightKelvin: 6500
     property bool _nightLightNeedsRestart: false
+    property bool _externalNightLightRunning: false
     property string nightLightBackend: ""         // "gammastep" | "wlsunset" | "hyprsunset" | ""
     property bool desktopWidgetsVisible: true
     property bool desktopIconsVisible: true
@@ -64,6 +65,7 @@ Singleton {
     readonly property string resolvedUserAvatarPath: expandPath(userAvatarPath || "~/.face")
 
     // Pinned app IDs for the Expressive-style bottom taskbar
+    property var recentEmojis: []
     property var pinnedApps: [
         "helium",
         "com.mitchellh.ghostty",
@@ -632,6 +634,9 @@ Singleton {
                     if (Array.isArray(data.pinnedApps) && data.pinnedApps.length > 0) {
                         root.pinnedApps = data.pinnedApps;
                     }
+                    if (Array.isArray(data.recentEmojis)) {
+                        root.recentEmojis = data.recentEmojis.filter(e => typeof e === "string" && e.length > 0).slice(0, 16);
+                    }
                     if (Array.isArray(data.enabledTemplates)) {
                         root.enabledTemplates = data.enabledTemplates;
                     }
@@ -729,6 +734,7 @@ Singleton {
             wallpapersDir: root.wallpapersDir,
             userAvatarPath: root.userAvatarPath,
             pinnedApps: root.pinnedApps,
+            recentEmojis: root.recentEmojis,
             enabledTemplates: root.enabledTemplates,
             hiddenTrayIds: root.hiddenTrayIds,
             appLaunchCounts: root.appLaunchCounts,
@@ -807,9 +813,11 @@ Singleton {
         return (h < 10 ? "0" : "") + h + ":" + (m < 10 ? "0" : "") + m;
     }
 
-    function _buildNightLightCmd(k) {
+    function _buildNightLightCmd(k, smoothFade) {
         if (nightLightBackend === "gammastep") {
-            return ["gammastep", "-m", "wayland", "-l", "0:0", "-t", k + ":" + k];
+            return smoothFade
+                ? ["gammastep", "-m", "wayland", "-l", "0:0", "-t", k + ":" + k]
+                : ["gammastep", "-m", "wayland", "-r", "-l", "0:0", "-t", k + ":" + k];
         } else if (nightLightBackend === "wlsunset") {
             return ["wlsunset", "-t", String(k), "-T", String(k + 1)];
         } else if (nightLightBackend === "hyprsunset") {
@@ -829,13 +837,19 @@ Singleton {
             return;
         }
 
-        // Skip restart if already running at the exact same Kelvin (prevents periodic flicker!)
-        if (nightLightProc.running && _activeNightLightKelvin === _pendingNightLightKelvin) {
+        // Skip restart if already running at the exact same Kelvin (prevents flicker on reload & 30s ticks)
+        if (_activeNightLightKelvin === _pendingNightLightKelvin && (nightLightProc.running || _externalNightLightRunning)) {
             return;
         }
 
-        const cmd = _buildNightLightCmd(_pendingNightLightKelvin);
+        const fromNeutral = _activeNightLightKelvin >= 6500 && !nightLightProc.running && !_externalNightLightRunning;
+        const cmd = _buildNightLightCmd(_pendingNightLightKelvin, fromNeutral);
         if (cmd.length === 0) return;
+
+        if (_externalNightLightRunning) {
+            _externalNightLightRunning = false;
+            Quickshell.execDetached(["pkill", "-x", nightLightBackend]);
+        }
 
         if (nightLightProc.running) {
             _nightLightNeedsRestart = true;
@@ -946,16 +960,31 @@ Singleton {
         id: nightLightDetectProc
         command: [
             "sh", "-c",
-            "if command -v gammastep >/dev/null 2>&1; then echo gammastep; " +
-            "elif command -v wlsunset >/dev/null 2>&1; then echo wlsunset; " +
-            "elif command -v hyprsunset >/dev/null 2>&1; then echo hyprsunset; " +
-            "else echo none; fi"
+            "B=none; " +
+            "if command -v gammastep >/dev/null 2>&1; then B=gammastep; " +
+            "elif command -v wlsunset >/dev/null 2>&1; then B=wlsunset; " +
+            "elif command -v hyprsunset >/dev/null 2>&1; then B=hyprsunset; fi; " +
+            "CUR=''; " +
+            "if [ \"$B\" = \"gammastep\" ]; then " +
+            "  CUR=$(pgrep -af '^gammastep' 2>/dev/null | grep -oE '\\-t [0-9]+:[0-9]+' | head -n1 | sed -E 's/-t ([0-9]+):.*/\\1/'); " +
+            "elif [ \"$B\" = \"wlsunset\" ]; then " +
+            "  CUR=$(pgrep -af '^wlsunset' 2>/dev/null | grep -oE '\\-t [0-9]+' | head -n1 | sed -E 's/-t ([0-9]+)/\\1/'); " +
+            "elif [ \"$B\" = \"hyprsunset\" ]; then " +
+            "  CUR=$(pgrep -af '^hyprsunset' 2>/dev/null | grep -oE '\\-t [0-9]+' | head -n1 | sed -E 's/-t ([0-9]+)/\\1/'); " +
+            "fi; " +
+            "printf '%s|%s\\n' \"$B\" \"$CUR\""
         ]
         running: true
         stdout: SplitParser {
             onRead: line => {
-                const b = line.trim();
+                const parts = line.trim().split("|");
+                const b = parts[0] || "";
+                const curK = parseInt(parts[1] || "", 10);
                 root.nightLightBackend = (b === "gammastep" || b === "wlsunset" || b === "hyprsunset") ? b : "";
+                if (!isNaN(curK) && curK >= 1500 && curK < 6500) {
+                    root._activeNightLightKelvin = curK;
+                    root._externalNightLightRunning = true;
+                }
                 if (root.nightLightEnabled) root.updateNightLight();
             }
         }
@@ -967,7 +996,7 @@ Singleton {
             if (root._nightLightNeedsRestart && root.nightLightEnabled && root._pendingNightLightKelvin < 6500) {
                 root._nightLightNeedsRestart = false;
                 root._activeNightLightKelvin = root._pendingNightLightKelvin;
-                const cmd = root._buildNightLightCmd(root._pendingNightLightKelvin);
+                const cmd = root._buildNightLightCmd(root._pendingNightLightKelvin, false);
                 if (cmd.length > 0) {
                     nightLightProc.command = cmd;
                     nightLightProc.running = true;
@@ -1125,6 +1154,13 @@ Singleton {
     onWallpapersDirChanged: scheduleSave()
     onUserAvatarPathChanged: scheduleSave()
     onPinnedAppsChanged: scheduleSave()
+    onRecentEmojisChanged: scheduleSave()
+
+    function recordRecentEmoji(ch) {
+        if (!ch) return;
+        const next = [ch, ...recentEmojis.filter(e => e !== ch)].slice(0, 16);
+        recentEmojis = next;
+    }
     onEnabledTemplatesChanged: scheduleSave()
     onHiddenTrayIdsChanged: scheduleSave()
     onQsTilesChanged: scheduleSave()

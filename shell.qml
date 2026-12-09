@@ -118,6 +118,10 @@ ShellRoot {
                 modelData: screenScope.modelData
             }
 
+            EmojiPickerPopup {
+                modelData: screenScope.modelData
+            }
+
             DesktopWidget {
                 modelData: screenScope.modelData
             }
@@ -204,7 +208,7 @@ ShellRoot {
                 "  help                         Show this help message",
                 "  lock                         Lock the session",
                 "  toggle <target>              Toggle an overlay or setting:",
-                "                                 launcher, clipboard, wallpapers, quicksettings,",
+                "                                 launcher, clipboard, emoji, wallpapers, quicksettings,",
                 "                                 notifications, calendar, keyboard, media,",
                 "                                 session, screenshot, colorpicker, sysmon, umbriel, theme, widgets, awww",
                 "  nextWallpaper                Switch to the next random wallpaper",
@@ -285,7 +289,7 @@ ShellRoot {
                 ShellState.toggleOverlay("quicksettings");
                 return ShellState.activeOverlay;
             }
-            if (key === "launcher" || key === "clipboard" || key === "wallpapers"
+            if (key === "launcher" || key === "clipboard" || key === "emoji" || key === "wallpapers"
                 || key === "quicksettings" || key === "notifications"
                 || key === "calendar" || key === "keyboard"
                 || key === "media" || key === "session" || key === "umbriel") {
