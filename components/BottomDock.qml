@@ -158,31 +158,6 @@ PanelWindow {
         return true;
     }
 
-    function matchToplevel(win, indexInApp, toplevels) {
-        if (!win) return null;
-        const list = toplevels || (ToplevelManager && ToplevelManager.toplevels ? ToplevelManager.toplevels.values : []);
-        if (!list || list.length === 0) return null;
-        const appIdLow = String(win.app_id || "").toLowerCase();
-        const titleStr = String(win.title || "");
-        const byApp = [];
-        let byTitleFallback = null;
-        for (let i = 0; i < list.length; i++) {
-            const tl = list[i];
-            if (!tl) continue;
-            const tlApp = String(tl.appId || "").toLowerCase();
-            const tlTitle = String(tl.title || "");
-            if (tlApp === appIdLow || (appIdLow && tlApp && (tlApp.indexOf(appIdLow) !== -1 || appIdLow.indexOf(tlApp) !== -1))) {
-                byApp.push(tl);
-                if (titleStr && tlTitle === titleStr) return tl;
-            } else if (titleStr && tlTitle === titleStr && !byTitleFallback) {
-                byTitleFallback = tl;
-            }
-        }
-        if (indexInApp >= 0 && indexInApp < byApp.length) return byApp[indexInApp];
-        if (byApp.length > 0) return byApp[0];
-        return byTitleFallback;
-    }
-
     // Windows-style hover preview state
     property string previewAppId: ""
     property real previewAnchorX: 0
@@ -731,52 +706,37 @@ PanelWindow {
     }
 
     // =========================================================================
-    // WINDOWS-STYLE WINDOW PREVIEW POPUP (with smooth glide & card animations)
+    // WINDOWS-STYLE WINDOW PREVIEW POPUP
     // =========================================================================
     PopupWindow {
         id: previewPopup
         visible: ShellState.dockWindowPreviews && dock.previewWindowVisible && dock.previewWindows.length > 0 && dock.revealed
         color: "transparent"
 
+        readonly property real cardAreaW: Math.min(dock.width - 24, previewRow.implicitWidth + 20)
+        readonly property real cardAreaH: previewRow.implicitHeight + 20
+
         anchor.window: dock
-        anchor.rect.x: 0
+        anchor.rect.x: Math.max(10, Math.min(dock.width - implicitWidth - 10, Math.round(dock.previewAnchorX - implicitWidth / 2)))
         anchor.rect.y: -implicitHeight - (dock.isPopupMode ? 2 : 6)
         anchor.rect.width: 1
         anchor.rect.height: 1
 
-        implicitWidth: dock.width
-        implicitHeight: 186
-
-        Region {
-            id: previewMask
-            item: previewContainer
-        }
-        mask: previewMask
+        implicitWidth: cardAreaW + 16
+        implicitHeight: cardAreaH + 20
 
         Rectangle {
             id: previewContainer
-            readonly property real targetW: Math.min(dock.width - 24, previewRow.implicitWidth + 20)
-            readonly property real targetX: Math.max(10, Math.min(dock.width - targetW - 10, Math.round(dock.previewAnchorX - targetW / 2)))
-
-            x: targetX
-            y: parent.height - height - 6
-            width: targetW
-            height: previewRow.implicitHeight + 20
+            anchors.horizontalCenter: parent.horizontalCenter
+            anchors.bottom: parent.bottom
+            anchors.bottomMargin: 6
+            width: previewPopup.cardAreaW
+            height: previewPopup.cardAreaH
             radius: 18
             color: Theme.glassSurfaceHigh
             border.width: 1
             border.color: Theme.glassBorder
             clip: true
-
-            // Smooth horizontal glide & width morph when switching between apps
-            Behavior on x {
-                enabled: dock.previewSlideEnabled
-                SpringAnimation { spring: Motion.morphSpring; damping: Motion.morphDamping; epsilon: 0.5 }
-            }
-            Behavior on width {
-                enabled: dock.previewSlideEnabled
-                SpringAnimation { spring: Motion.morphSpring; damping: Motion.morphDamping; epsilon: 0.5 }
-            }
 
             // Smooth open/close spring animation
             transformOrigin: Item.Bottom
@@ -817,9 +777,6 @@ PanelWindow {
                         required property var modelData
                         required property int index
 
-                        readonly property var matchedToplevel: previewPopup.visible
-                            ? dock.matchToplevel(modelData, index, ToplevelManager.toplevels ? ToplevelManager.toplevels.values : [])
-                            : null
                         readonly property bool isActive: Boolean(modelData && modelData.active)
 
                         width: 212
@@ -845,6 +802,19 @@ PanelWindow {
                         }
                         Behavior on color { ColorAnimation { duration: Motion.fast } }
                         Behavior on border.color { ColorAnimation { duration: Motion.fast } }
+
+                        MouseArea {
+                            id: cardMouse
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: {
+                                if (previewCard.modelData && previewCard.modelData.id !== undefined) {
+                                    Umbriel.focusWindow(previewCard.modelData.id);
+                                }
+                                dock.closePreviewNow();
+                            }
+                        }
 
                         ColumnLayout {
                             anchors.fill: parent
@@ -876,9 +846,38 @@ PanelWindow {
                                     font.weight: previewCard.isActive ? Font.DemiBold : Font.Medium
                                     elide: Text.ElideRight
                                 }
+
+                                // Force-terminate button for this window
+                                Rectangle {
+                                    Layout.preferredWidth: 18
+                                    Layout.preferredHeight: 18
+                                    radius: 9
+                                    color: killBtnM.containsMouse ? "#EF4444" : "transparent"
+                                    Behavior on color { ColorAnimation { duration: Motion.fast } }
+
+                                    Text {
+                                        anchors.centerIn: parent
+                                        text: "󰅖"
+                                        color: killBtnM.containsMouse ? "#FFFFFF" : Theme.fgSurfaceVariant
+                                        font.family: Theme.fontMono
+                                        font.pixelSize: 11
+                                    }
+
+                                    MouseArea {
+                                        id: killBtnM
+                                        anchors.fill: parent
+                                        hoverEnabled: true
+                                        cursorShape: Qt.PointingHandCursor
+                                        onClicked: mouse => {
+                                            mouse.accepted = true;
+                                            Umbriel.terminateWindow(previewCard.modelData);
+                                            dock.closePreviewNow();
+                                        }
+                                    }
+                                }
                             }
 
-                            // Live Screencopy Preview (with graceful icon fallback)
+                            // Window Preview Card Body
                             Rectangle {
                                 Layout.fillWidth: true
                                 Layout.fillHeight: true
@@ -894,34 +893,10 @@ PanelWindow {
                                     height: 34
                                     sourceSize.width: 68
                                     sourceSize.height: 68
-                                    opacity: 0.7
+                                    opacity: 0.8
                                     smooth: true
                                     source: Umbriel.iconForAppId(previewCard.modelData ? previewCard.modelData.app_id : "")
                                 }
-
-                                Loader {
-                                    anchors.fill: parent
-                                    active: previewPopup.visible && previewCard.matchedToplevel !== null
-                                    sourceComponent: ScreencopyView {
-                                        anchors.fill: parent
-                                        captureSource: previewCard.matchedToplevel
-                                        live: true
-                                        paintCursor: false
-                                    }
-                                }
-                            }
-                        }
-
-                        MouseArea {
-                            id: cardMouse
-                            anchors.fill: parent
-                            hoverEnabled: true
-                            cursorShape: Qt.PointingHandCursor
-                            onClicked: {
-                                if (previewCard.modelData && previewCard.modelData.id !== undefined) {
-                                    Umbriel.focusWindow(previewCard.modelData.id);
-                                }
-                                dock.closePreviewNow();
                             }
                         }
                     }
