@@ -861,6 +861,85 @@ PanelWindow {
                 }
             }
 
+            // Shell update banner (only visible when upstream has new commits)
+            Rectangle {
+                visible: UpdateChecker.updateAvailable
+                Layout.fillWidth: true
+                Layout.preferredHeight: 44
+                radius: 16
+                color: Theme.primaryContainer
+                border.width: 1
+                border.color: Theme.alpha(Theme.primary, 0.3)
+
+                RowLayout {
+                    anchors.fill: parent
+                    anchors.leftMargin: 12
+                    anchors.rightMargin: 8
+                    spacing: 10
+
+                    Text {
+                        text: "󰚰"
+                        color: Theme.fgPrimaryContainer
+                        font.family: Theme.fontMono
+                        font.pixelSize: 18
+                    }
+
+                    ColumnLayout {
+                        Layout.fillWidth: true
+                        spacing: 0
+
+                        Text {
+                            text: "Shell update available"
+                            color: Theme.fgPrimaryContainer
+                            font.family: Theme.fontSans
+                            font.pixelSize: 12
+                            font.weight: Font.DemiBold
+                            elide: Text.ElideRight
+                            Layout.fillWidth: true
+                        }
+
+                        Text {
+                            text: (UpdateChecker.commitsBehind === 1
+                                ? "1 new commit"
+                                : (UpdateChecker.commitsBehind + " new commits"))
+                                + (UpdateChecker.latestSubject ? (" · " + UpdateChecker.latestSubject) : "")
+                            color: Theme.alpha(Theme.fgPrimaryContainer, 0.8)
+                            font.family: Theme.fontSans
+                            font.pixelSize: 10
+                            elide: Text.ElideRight
+                            Layout.fillWidth: true
+                        }
+                    }
+
+                    Rectangle {
+                        Layout.preferredHeight: 28
+                        Layout.preferredWidth: updBtnTxt.implicitWidth + 20
+                        radius: 14
+                        color: updBtnM.containsMouse ? Qt.lighter(Theme.primary, 1.08) : Theme.primary
+                        opacity: UpdateChecker.updating ? 0.65 : 1.0
+
+                        Text {
+                            id: updBtnTxt
+                            anchors.centerIn: parent
+                            text: UpdateChecker.updating ? "Updating…" : "Update"
+                            color: Theme.fgPrimary
+                            font.family: Theme.fontSans
+                            font.pixelSize: 11
+                            font.weight: Font.DemiBold
+                        }
+
+                        MouseArea {
+                            id: updBtnM
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            enabled: !UpdateChecker.updating
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: UpdateChecker.applyUpdate()
+                        }
+                    }
+                }
+            }
+
             // Brightness slider + circular companion button (Night / Dark toggle, matching Expressive Shell)
             RowLayout {
                 visible: SystemStatus.hasBrightness

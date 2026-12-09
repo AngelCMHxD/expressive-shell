@@ -69,6 +69,9 @@ ShellRoot {
         }
     }
 
+    // Instantiate background update checker (ntfy.sh SSE + startup check)
+    readonly property var _updateChecker: UpdateChecker
+
     // Native Wayland session lock (automatically spans all monitors)
     LockScreen {}
 
@@ -192,8 +195,20 @@ ShellRoot {
                 "  setDock <always|popup|off>   Set dock mode explicitly",
                 "  testNotification             Send a test notification toast",
                 "  pushMockNotification <json>  Push a custom JSON notification",
+                "  checkUpdates                 Check for Expressive Shell updates now",
+                "  updateShell                  Pull latest Expressive Shell and restart",
                 "  restart                      Restart the shell to refresh icons/theme"
             ].join("\n");
+        }
+
+        function checkUpdates(): string {
+            UpdateChecker.requestCheck(true);
+            return "checking";
+        }
+
+        function updateShell(): string {
+            UpdateChecker.applyUpdate();
+            return "updating";
         }
 
         function restart(): string {
