@@ -44,11 +44,16 @@ PanelWindow {
         right: true
     }
 
+    margins {
+        top: 34
+        bottom: ShellState.dockMode === "off" ? 0 : (ShellState.dockMode === "popup" ? 74 : 54)
+    }
+
     exclusiveZone: 0
     color: "transparent"
 
     WlrLayershell.namespace: "expressive-clipboard"
-    WlrLayershell.layer: WlrLayer.Top
+    WlrLayershell.layer: WlrLayer.Overlay
     WlrLayershell.keyboardFocus: isOpen ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
 
     property bool hasCliphist: true

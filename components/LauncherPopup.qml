@@ -60,11 +60,16 @@ PanelWindow {
         right: true
     }
 
+    margins {
+        top: 34
+        bottom: ShellState.dockMode === "off" ? 0 : (ShellState.dockMode === "popup" ? 74 : 54)
+    }
+
     exclusiveZone: 0
     color: "transparent"
 
     WlrLayershell.namespace: "expressive-launcher"
-    WlrLayershell.layer: WlrLayer.Top
+    WlrLayershell.layer: WlrLayer.Overlay
     WlrLayershell.keyboardFocus: isOpen ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
 
     property string query: ""
@@ -234,7 +239,7 @@ PanelWindow {
         id: card
         anchors.horizontalCenter: parent.horizontalCenter
         anchors.bottom: parent.bottom
-        anchors.bottomMargin: ShellState.dockMode === "popup" ? 76 : 18
+        anchors.bottomMargin: ShellState.dockMode === "off" ? 18 : 12
         width: launcherWin.morphStart ? ShellState.morphFromW : 648
         height: launcherWin.morphStart ? ShellState.morphFromH : 510
         radius: Theme.radiusExtraLarge

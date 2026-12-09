@@ -91,11 +91,16 @@ PanelWindow {
         right: true
     }
 
+    margins {
+        top: 34
+        bottom: ShellState.dockMode === "off" ? 0 : (ShellState.dockMode === "popup" ? 74 : 54)
+    }
+
     exclusiveZone: 0
     color: "transparent"
 
     WlrLayershell.namespace: "expressive-wallpapers"
-    WlrLayershell.layer: WlrLayer.Top
+    WlrLayershell.layer: WlrLayer.Overlay
     WlrLayershell.keyboardFocus: isOpen ? WlrKeyboardFocus.OnDemand : WlrKeyboardFocus.None
 
     MouseArea {
@@ -107,7 +112,7 @@ PanelWindow {
         id: card
         anchors.horizontalCenter: parent.horizontalCenter
         anchors.bottom: parent.bottom
-        anchors.bottomMargin: ShellState.dockMode === "popup" ? 76 : 18
+        anchors.bottomMargin: ShellState.dockMode === "off" ? 18 : 12
         width: pickerWin.morphStart ? ShellState.morphFromW : 720
         height: pickerWin.morphStart ? ShellState.morphFromH : 490
         radius: Theme.radiusExtraLarge

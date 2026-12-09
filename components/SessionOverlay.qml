@@ -87,12 +87,17 @@ PanelWindow {
         right: true
     }
 
+    margins {
+        top: 34
+        bottom: ShellState.dockMode === "off" ? 0 : (ShellState.dockMode === "popup" ? 74 : 54)
+    }
+
     exclusiveZone: 0
     color: "transparent"
 
     // Dedicated namespace outside Umbriel's blur rule so the background behind the menu isn't blurred
     WlrLayershell.namespace: "expressive-session"
-    WlrLayershell.layer: WlrLayer.Top
+    WlrLayershell.layer: WlrLayer.Overlay
     WlrLayershell.keyboardFocus: isOpen ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
 
     // Click outside to close (no blurred/dimmed fullscreen backdrop)
@@ -105,7 +110,7 @@ PanelWindow {
         id: card
         anchors.horizontalCenter: parent.horizontalCenter
         anchors.bottom: parent.bottom
-        anchors.bottomMargin: ShellState.dockMode === "popup" ? 76 : 18
+        anchors.bottomMargin: ShellState.dockMode === "off" ? 18 : 12
         width: sessWin.morphStart ? ShellState.morphFromW : 468
         implicitHeight: col.implicitHeight + 36
         height: sessWin.morphStart ? ShellState.morphFromH : implicitHeight
