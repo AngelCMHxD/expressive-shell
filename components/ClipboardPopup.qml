@@ -6,6 +6,7 @@ import Quickshell.Io
 import Quickshell.Wayland
 import Quickshell.Widgets
 import "../theme"
+import "../services"
 
 // M3 Expressive Clipboard History Popup (backed by cliphist + wl-copy)
 PanelWindow {
