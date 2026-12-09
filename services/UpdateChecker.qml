@@ -45,6 +45,14 @@ Singleton {
         pullProc.running = true;
     }
 
+    function simulateUpdate() {
+        root.commitsBehind = 1;
+        root.latestSha = "test000";
+        root.latestSubject = "Test update (simulated)";
+        root.updateAvailable = true;
+        root._sendUpdateNotification(1, root.latestSubject);
+    }
+
     // Initial check shortly after shell startup (catches pushes while PC was off)
     Timer {
         id: startupTimer

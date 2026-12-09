@@ -197,6 +197,7 @@ ShellRoot {
                 "  pushMockNotification <json>  Push a custom JSON notification",
                 "  checkUpdates                 Check for Expressive Shell updates now",
                 "  updateShell                  Pull latest Expressive Shell and restart",
+                "  testUpdate                   Simulate an available update locally",
                 "  restart                      Restart the shell to refresh icons/theme"
             ].join("\n");
         }
@@ -209,6 +210,11 @@ ShellRoot {
         function updateShell(): string {
             UpdateChecker.applyUpdate();
             return "updating";
+        }
+
+        function testUpdate(): string {
+            UpdateChecker.simulateUpdate();
+            return "simulated";
         }
 
         function restart(): string {
