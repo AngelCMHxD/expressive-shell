@@ -36,17 +36,17 @@ def main():
     if not enabled:
         return
 
-    cmd = ["swayidle", "-w", "before-sleep", "qs ipc call shell lock"]
+    qs_bin = shutil.which("qs") or shutil.which("quickshell") or "qs"
+    lock_cmd = f"{qs_bin} ipc call shell lock"
+
+    cmd = ["swayidle", "-w", "before-sleep", lock_cmd]
     if lock_sec > 0:
-        cmd += ["timeout", str(lock_sec), "qs ipc call shell lock"]
+        cmd += ["timeout", str(lock_sec), lock_cmd]
     if sleep_sec > 0:
         cmd += ["timeout", str(sleep_sec), "systemctl suspend"]
 
-    # Spawn detached via umbriel if available, else direct start_new_session
-    if shutil.which("umbriel"):
-        subprocess.Popen(["umbriel", "msg", "spawn", *cmd], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
-    else:
-        subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+    # Spawn swayidle directly so multi-word command arguments aren't split by `umbriel msg spawn`
+    subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
 
 
 if __name__ == "__main__":
