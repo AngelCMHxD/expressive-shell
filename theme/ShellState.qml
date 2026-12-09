@@ -727,6 +727,12 @@ Singleton {
         }
     }
 
+    signal restartRequested()
+
+    function requestRestart() {
+        restartRequested();
+    }
+
     onDarkModeChanged: {
         scheduleSave();
         if (_loaded && !_applyingFile) {
