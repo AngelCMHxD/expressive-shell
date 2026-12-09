@@ -21,19 +21,30 @@ Singleton {
     property string _lastNotifiedSha: ""
     property bool _pendingCheck: false
 
+    function _schedulePendingCheck() {
+        root._pendingCheck = true;
+        if (!cooldownTimer.running) {
+            const remaining = root.cooldownMs - (Date.now() - root._lastFetchMs);
+            cooldownTimer.interval = Math.max(1000, remaining);
+            cooldownTimer.restart();
+        }
+    }
+
     function requestCheck(force) {
         const now = Date.now();
-        if (root.checking || root.updating) return;
+        if (root.updating) return;
+        if (root.checking) {
+            // Queue a follow-up check if a webhook push arrives mid-fetch
+            root._schedulePendingCheck();
+            return;
+        }
         if (!force && (now - root._lastFetchMs) < root.cooldownMs) {
-            // Schedule one deferred check at the end of the cooldown window
-            if (!cooldownTimer.running) {
-                root._pendingCheck = true;
-                cooldownTimer.interval = Math.max(1000, root.cooldownMs - (now - root._lastFetchMs));
-                cooldownTimer.restart();
-            }
+            // Schedule one deferred check once the 60s cooldown finishes
+            root._schedulePendingCheck();
             return;
         }
         root._pendingCheck = false;
+        cooldownTimer.stop();
         root._lastFetchMs = now;
         root.checking = true;
         checkProc.running = true;
@@ -86,7 +97,7 @@ Singleton {
         onTriggered: {
             if (root._pendingCheck) {
                 root._pendingCheck = false;
-                root.requestCheck(false);
+                root.requestCheck(true);
             }
         }
     }
@@ -167,7 +178,12 @@ Singleton {
                 } catch (e) {}
             }
         }
-        onExited: root.checking = false
+        onExited: {
+            root.checking = false;
+            if (root._pendingCheck && !cooldownTimer.running) {
+                root._schedulePendingCheck();
+            }
+        }
     }
 
     function _sendUpdateNotification(behind, subject) {
