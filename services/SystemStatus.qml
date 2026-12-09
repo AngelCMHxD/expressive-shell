@@ -228,7 +228,7 @@ Singleton {
 
     // Brightness (instant udevadm + sysfs FileView + brightnessctl)
     property real brightness: 0.6
-    property bool hasBrightness: true
+    property bool hasBrightness: false
     property string backlightDir: ""
     property int maxBrightness: 100
 
@@ -263,7 +263,7 @@ Singleton {
 
     Process {
         id: brightReadProc
-        command: ["brightnessctl", "-m"]
+        command: ["brightnessctl", "-m", "-c", "backlight"]
         running: true
         stdout: SplitParser {
             onRead: line => {
@@ -296,12 +296,12 @@ Singleton {
     function setBrightness(val) {
         const pct = Math.max(2, Math.min(100, Math.round(val * 100)));
         brightness = pct / 100.0;
-        Quickshell.execDetached(["brightnessctl", "set", pct + "%"]);
+        Quickshell.execDetached(["brightnessctl", "-c", "backlight", "set", pct + "%"]);
     }
 
     function stepBrightness(deltaPct) {
         const arg = deltaPct >= 0 ? (deltaPct + "%+") : (Math.abs(deltaPct) + "%-");
-        Quickshell.execDetached(["brightnessctl", "set", arg]);
+        Quickshell.execDetached(["brightnessctl", "-c", "backlight", "set", arg]);
     }
 
     // =========================================================================
