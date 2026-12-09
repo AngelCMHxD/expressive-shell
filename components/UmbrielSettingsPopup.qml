@@ -21,6 +21,10 @@ PanelWindow {
     property int tabSlideDir: 1
 
     function switchCategory(nextId) {
+        if (searchInput.text.length > 0) {
+            searchInput.text = "";
+            contentFlick.contentY = 0;
+        }
         if (nextId === activeCategory) return;
         let oldIdx = 0, newIdx = 0;
         for (let i = 0; i < categories.length; i++) {
@@ -75,6 +79,7 @@ PanelWindow {
             umbSettings.reload();
             rootFocus.forceActiveFocus();
         } else {
+            searchInput.text = "";
             card.state = "closed";
             closeHideTimer.restart();
         }
@@ -84,9 +89,19 @@ PanelWindow {
         id: rootFocus
         anchors.fill: parent
         focus: umbWin.isOpen
+        Keys.onPressed: event => {
+            if ((event.modifiers & Qt.ControlModifier) && event.key === Qt.Key_F && !umbSettings.recordingKeys) {
+                searchInput.forceActiveFocus();
+                searchInput.selectAll();
+                event.accepted = true;
+            }
+        }
         Keys.onEscapePressed: {
             if (umbSettings.recordingKeys) {
                 umbSettings.recordingKeys = false;
+            } else if (searchInput.text.length > 0) {
+                searchInput.text = "";
+                rootFocus.forceActiveFocus();
             } else {
                 ShellState.closeOverlay();
             }
@@ -354,6 +369,7 @@ PanelWindow {
                         Text {
                             Layout.fillWidth: true
                             text: {
+                                if (umbSettings.searching) return "Search results";
                                 for (let i = 0; i < umbWin.categories.length; i++) {
                                     if (umbWin.categories[i].id === umbWin.activeCategory) return umbWin.categories[i].label;
                                 }
@@ -363,6 +379,86 @@ PanelWindow {
                             font.family: Theme.fontSans
                             font.pixelSize: 16
                             font.weight: Font.Bold
+                        }
+
+                        // Global settings search bar
+                        Rectangle {
+                            Layout.preferredWidth: 220
+                            Layout.preferredHeight: 32
+                            radius: 16
+                            color: Theme.surfaceContainerHigh
+                            border.width: searchInput.activeFocus ? 1.5 : 1
+                            border.color: searchInput.activeFocus ? Theme.primary : Theme.glassBorder
+                            Behavior on border.color { ColorAnimation { duration: Motion.fast } }
+
+                            RowLayout {
+                                anchors.fill: parent
+                                anchors.leftMargin: 11
+                                anchors.rightMargin: 8
+                                spacing: 6
+
+                                Text {
+                                    text: "󰍉"
+                                    color: searchInput.activeFocus ? Theme.primary : Theme.fgSurfaceVariant
+                                    font.family: Theme.fontMono
+                                    font.pixelSize: 13
+                                }
+
+                                TextInput {
+                                    id: searchInput
+                                    Layout.fillWidth: true
+                                    color: Theme.fgSurface
+                                    selectionColor: Theme.primaryContainer
+                                    selectedTextColor: Theme.fgPrimaryContainer
+                                    font.family: Theme.fontSans
+                                    font.pixelSize: 12
+                                    clip: true
+                                    selectByMouse: true
+                                    onTextChanged: contentFlick.contentY = 0
+                                    Keys.onEscapePressed: {
+                                        if (text.length > 0) {
+                                            text = "";
+                                            rootFocus.forceActiveFocus();
+                                        } else {
+                                            ShellState.closeOverlay();
+                                        }
+                                    }
+
+                                    Text {
+                                        anchors.verticalCenter: parent.verticalCenter
+                                        visible: searchInput.text.length === 0
+                                        text: "Search settings..."
+                                        color: Theme.fgSurfaceVariant
+                                        font.family: Theme.fontSans
+                                        font.pixelSize: 12
+                                    }
+                                }
+
+                                Rectangle {
+                                    visible: searchInput.text.length > 0
+                                    Layout.preferredWidth: 18
+                                    Layout.preferredHeight: 18
+                                    radius: 9
+                                    color: clearSearchM.containsMouse ? Theme.surfaceContainerHighest : "transparent"
+                                    Text {
+                                        anchors.centerIn: parent
+                                        text: "󰅖"
+                                        color: Theme.fgSurfaceVariant
+                                        font.family: Theme.fontMono
+                                        font.pixelSize: 10
+                                    }
+                                    MouseArea {
+                                        id: clearSearchM
+                                        anchors.fill: parent
+                                        hoverEnabled: true
+                                        cursorShape: Qt.PointingHandCursor
+                                        onClicked: {
+                                            searchInput.text = "";
+                                            rootFocus.forceActiveFocus();
+                                        }
+                                    }
+                                }
+                            }
                         }
 
                         Rectangle {
@@ -410,6 +506,7 @@ PanelWindow {
                             width: contentFlick.width
                             showTabBar: false
                             currentTab: umbWin.displayedCategory
+                            searchQuery: searchInput.text
                             transform: Translate { id: pageSlide; y: 0 }
 
                             SequentialAnimation {

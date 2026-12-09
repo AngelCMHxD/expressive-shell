@@ -7,11 +7,104 @@ import "../services"
 
 ColumnLayout {
     id: root
-    spacing: 10
+    spacing: 0
 
     property string currentTab: "layout" // "layout" | "looks" | "effects" | "overview" | "input" | "binds" | "outputs" | "system"
     property bool showTabBar: true
+    property string searchQuery: ""
+    readonly property string normalizedQuery: searchQuery.trim().toLowerCase()
+    readonly property bool searching: normalizedQuery.length > 0
+    property bool searchAnimEnabled: false
+    property var tabMatches: ({})
+    property bool hasSearchResults: true
     property var cfgData: ({})
+
+    Timer {
+        id: searchAnimHoldTimer
+        interval: 380
+        repeat: false
+        onTriggered: if (!root.searching) root.searchAnimEnabled = false
+    }
+
+    function matchesSearch(haystack) {
+        if (!searching) return true;
+        const text = String(haystack || "").toLowerCase();
+        const tokens = normalizedQuery.split(/\s+/);
+        for (let i = 0; i < tokens.length; i++) {
+            if (tokens[i] && text.indexOf(tokens[i]) === -1) return false;
+        }
+        return true;
+    }
+
+    function collectSearchText(item) {
+        if (!item) return "";
+        const parts = [];
+        function walk(node, depth) {
+            if (!node || depth > 6) return;
+            if (typeof node.title === "string" && node.title) parts.push(node.title);
+            if (typeof node.label === "string" && node.label) parts.push(node.label);
+            if (typeof node.subtitle === "string" && node.subtitle) parts.push(node.subtitle);
+            if (typeof node.text === "string" && node.text && node.text.length > 1) parts.push(node.text);
+            if (Array.isArray(node.options)) {
+                for (let j = 0; j < node.options.length; j++) {
+                    const o = node.options[j];
+                    if (typeof o === "string") parts.push(o);
+                    else if (o && o.label) parts.push(o.label);
+                }
+            }
+            const kids = node.children;
+            if (kids && kids.length) {
+                for (let i = 0; i < kids.length; i++) walk(kids[i], depth + 1);
+            }
+        }
+        walk(item, 0);
+        return parts.join(" ");
+    }
+
+    function _tabHasMatchingCard(tabCol) {
+        if (!tabCol || !tabCol.children) return false;
+        for (let i = 0; i < tabCol.children.length; i++) {
+            const c = tabCol.children[i];
+            if (c && c.isUmbrielCard && c.baseVisible && c.searchMatch) return true;
+        }
+        return false;
+    }
+
+    function refreshSearchMatches() {
+        if (!searching) {
+            tabMatches = ({});
+            hasSearchResults = true;
+            return;
+        }
+        const m = {};
+        m.layout = _tabHasMatchingCard(tabLayout);
+        m.looks = _tabHasMatchingCard(tabLooks);
+        m.effects = _tabHasMatchingCard(tabEffects);
+        m.overview = _tabHasMatchingCard(tabOverview);
+        m.input = _tabHasMatchingCard(tabInput);
+        m.outputs = _tabHasMatchingCard(tabOutputs);
+        m.system = _tabHasMatchingCard(tabSystem);
+
+        const binds = cfgData.keybinds || [];
+        let bindHit = false;
+        for (let i = 0; i < binds.length; i++) {
+            if (matchesSearch(binds[i].key + " " + binds[i].action + " keybinds shortcuts")) {
+                bindHit = true;
+                break;
+            }
+        }
+        m.binds = bindHit;
+
+        tabMatches = m;
+        hasSearchResults = m.layout || m.looks || m.effects || m.overview || m.input || m.binds || m.outputs || m.system;
+    }
+
+    onNormalizedQueryChanged: {
+        searchAnimEnabled = true;
+        searchAnimHoldTimer.restart();
+        Qt.callLater(refreshSearchMatches);
+    }
+    onCfgDataChanged: if (searching) Qt.callLater(refreshSearchMatches)
     property bool loaded: false
     property bool saving: false
     property bool draggingMonitor: false
@@ -305,15 +398,57 @@ ColumnLayout {
     }
 
     component UmbrielCard: Rectangle {
+        id: cardRoot
         default property alias cardContent: innerCol.data
         property string title: ""
+        property bool baseVisible: true
+        readonly property bool isUmbrielCard: true
+        readonly property bool searchMatch: {
+            const _q = root.normalizedQuery;
+            const _c = root.cfgData;
+            if (!root.searching) return true;
+            return root.matchesSearch((title || "") + " " + root.collectSearchText(innerCol));
+        }
+        readonly property bool shown: baseVisible && searchMatch
+        readonly property real fullHeight: innerCol.implicitHeight + 24
 
+        visible: opacity > 0.01
+        opacity: shown ? 1.0 : 0.0
+        scale: shown ? 1.0 : 0.96
+        transformOrigin: Item.Top
+        transform: Translate {
+            y: cardRoot.shown ? 0 : -6
+            Behavior on y {
+                enabled: root.searchAnimEnabled
+                SpringAnimation { spring: 9.5; damping: 0.72; epsilon: 0.2 }
+            }
+        }
+        clip: opacity < 0.99 || height < (fullHeight - 1)
         Layout.fillWidth: true
+        Layout.preferredHeight: shown ? fullHeight : 0
+        Layout.bottomMargin: shown ? 10 : 0
         radius: Theme.radiusMedium
         color: Theme.alpha(Theme.surfaceContainerLow, 0.72)
         border.width: 1
         border.color: Theme.glassBorder
-        implicitHeight: innerCol.implicitHeight + 24
+        implicitHeight: fullHeight
+
+        Behavior on opacity {
+            enabled: root.searchAnimEnabled
+            NumberAnimation { duration: 170; easing.type: Easing.OutCubic }
+        }
+        Behavior on scale {
+            enabled: root.searchAnimEnabled
+            SpringAnimation { spring: 9.5; damping: 0.72; epsilon: 0.002 }
+        }
+        Behavior on Layout.preferredHeight {
+            enabled: root.searchAnimEnabled
+            SpringAnimation { spring: 9.5; damping: 0.78; epsilon: 0.5 }
+        }
+        Behavior on Layout.bottomMargin {
+            enabled: root.searchAnimEnabled
+            SpringAnimation { spring: 9.5; damping: 0.78; epsilon: 0.3 }
+        }
 
         ColumnLayout {
             id: innerCol
@@ -339,13 +474,17 @@ ColumnLayout {
         property string subtitle: ""
         property bool checked: false
         signal toggled(bool nextVal)
+        readonly property bool searchHit: root.searching && root.matchesSearch(label + " " + subtitle)
 
         Layout.fillWidth: true
         implicitHeight: subtitle.length > 0 ? 48 : 38
         radius: 12
         color: togM.containsMouse ? Theme.surfaceContainerHighest : Theme.surfaceContainerHigh
+        border.width: 1
+        border.color: searchHit ? Theme.alpha(Theme.primary, 0.65) : "transparent"
         scale: togM.pressed ? 0.985 : 1.0
         Behavior on color { ColorAnimation { duration: Motion.fast } }
+        Behavior on border.color { ColorAnimation { duration: Motion.fast } }
         Behavior on scale { SpringAnimation { spring: Motion.spatialSpring; damping: Motion.spatialDamping } }
 
         RowLayout {
@@ -419,7 +558,7 @@ ColumnLayout {
         Text {
             visible: label.length > 0
             text: label
-            color: Theme.fgSurfaceVariant
+            color: (root.searching && root.matchesSearch(label)) ? Theme.primary : Theme.fgSurfaceVariant
             font.family: Theme.fontSans
             font.pixelSize: 11
             font.weight: Font.Medium
@@ -514,6 +653,7 @@ ColumnLayout {
         property string suffix: ""
         property int decimals: 0
         signal valueChangedRequest(real nextVal)
+        readonly property bool searchHit: root.searching && root.matchesSearch(label)
 
         onValueChanged: valPopAnim.restart()
 
@@ -521,6 +661,9 @@ ColumnLayout {
         height: 40
         radius: 12
         color: Theme.surfaceContainerHigh
+        border.width: 1
+        border.color: searchHit ? Theme.alpha(Theme.primary, 0.65) : "transparent"
+        Behavior on border.color { ColorAnimation { duration: Motion.fast } }
 
         RowLayout {
             anchors.fill: parent
@@ -604,9 +747,10 @@ ColumnLayout {
     // 1. LAYOUT
     // =========================================================================
     ColumnLayout {
-        visible: root.currentTab === "layout"
+        id: tabLayout
+        visible: root.searching ? (Boolean(root.tabMatches.layout) || root.searchAnimEnabled) : (root.currentTab === "layout")
         Layout.fillWidth: true
-        spacing: 10
+        spacing: 0
 
         UmbrielCard {
             title: "General Layout"
@@ -765,9 +909,10 @@ ColumnLayout {
     // 2. APPEARANCE
     // =========================================================================
     ColumnLayout {
-        visible: root.currentTab === "looks"
+        id: tabLooks
+        visible: root.searching ? (Boolean(root.tabMatches.looks) || root.searchAnimEnabled) : (root.currentTab === "looks")
         Layout.fillWidth: true
-        spacing: 10
+        spacing: 0
 
         UmbrielCard {
             title: "Windows & Borders"
@@ -928,9 +1073,10 @@ ColumnLayout {
     // 3. EFFECTS & ANIMATIONS
     // =========================================================================
     ColumnLayout {
-        visible: root.currentTab === "effects"
+        id: tabEffects
+        visible: root.searching ? (Boolean(root.tabMatches.effects) || root.searchAnimEnabled) : (root.currentTab === "effects")
         Layout.fillWidth: true
-        spacing: 10
+        spacing: 0
 
         UmbrielCard {
             title: "Shader Effects"
@@ -1078,9 +1224,10 @@ ColumnLayout {
     // 4. OVERVIEW & HOT CORNERS
     // =========================================================================
     ColumnLayout {
-        visible: root.currentTab === "overview"
+        id: tabOverview
+        visible: root.searching ? (Boolean(root.tabMatches.overview) || root.searchAnimEnabled) : (root.currentTab === "overview")
         Layout.fillWidth: true
-        spacing: 10
+        spacing: 0
 
         UmbrielCard {
             title: "Workspace Overview"
@@ -1164,9 +1311,10 @@ ColumnLayout {
     // 5. INPUT & FOCUS
     // =========================================================================
     ColumnLayout {
-        visible: root.currentTab === "input"
+        id: tabInput
+        visible: root.searching ? (Boolean(root.tabMatches.input) || root.searchAnimEnabled) : (root.currentTab === "input")
         Layout.fillWidth: true
-        spacing: 10
+        spacing: 0
 
         UmbrielCard {
             title: "Focus & Pointer"
@@ -1341,11 +1489,24 @@ ColumnLayout {
     // 6. KEYBINDS
     // =========================================================================
     ColumnLayout {
-        visible: root.currentTab === "binds"
+        id: tabBinds
+        visible: root.searching ? Boolean(root.tabMatches.binds) : (root.currentTab === "binds")
         Layout.fillWidth: true
+        Layout.bottomMargin: visible ? 10 : 0
         spacing: 8
 
+        Text {
+            visible: root.searching
+            text: "Keybinds"
+            color: Theme.fgSurface
+            font.family: Theme.fontSans
+            font.pixelSize: 13
+            font.weight: Font.DemiBold
+            Layout.topMargin: 2
+        }
+
         RowLayout {
+            visible: !root.searching
             Layout.fillWidth: true
             spacing: 8
 
@@ -1633,6 +1794,9 @@ ColumnLayout {
             Repeater {
                 model: {
                     const list = root.cfgData.keybinds || [];
+                    if (root.searching) {
+                        return list.filter(b => root.matchesSearch(b.key + " " + b.action + " keybinds shortcuts"));
+                    }
                     if (!root.bindQuery) return list;
                     return list.filter(b =>
                         b.key.toLowerCase().includes(root.bindQuery) ||
@@ -1944,14 +2108,15 @@ ColumnLayout {
     // 7. DISPLAYS / OUTPUTS
     // =========================================================================
     ColumnLayout {
-        visible: root.currentTab === "outputs"
+        id: tabOutputs
+        visible: root.searching ? (Boolean(root.tabMatches.outputs) || root.searchAnimEnabled) : (root.currentTab === "outputs")
         Layout.fillWidth: true
-        spacing: 10
+        spacing: 0
 
         UmbrielCard {
             id: arrangeCard
             title: "Display Arrangement"
-            visible: (root.cfgData.outputs || []).length > 0
+            baseVisible: (root.cfgData.outputs || []).length > 0
 
             property var draftPositions: ({}) // config_name -> { x, y }
             property string selectedOut: ""
@@ -2402,9 +2567,10 @@ ColumnLayout {
     // 8. SYSTEM & AUTOSTART
     // =========================================================================
     ColumnLayout {
-        visible: root.currentTab === "system"
+        id: tabSystem
+        visible: root.searching ? (Boolean(root.tabMatches.system) || root.searchAnimEnabled) : (root.currentTab === "system")
         Layout.fillWidth: true
-        spacing: 10
+        spacing: 0
 
         UmbrielCard {
             title: "Compositor Behavior"
@@ -2683,6 +2849,46 @@ ColumnLayout {
                         onClicked: autoCard.addAutostartCmd()
                     }
                 }
+            }
+        }
+    }
+
+    // Empty search state
+    Rectangle {
+        id: emptySearchCard
+        readonly property bool shown: root.searching && !root.hasSearchResults
+        visible: opacity > 0.01
+        opacity: shown ? 1.0 : 0.0
+        scale: shown ? 1.0 : 0.95
+        transform: Translate {
+            y: emptySearchCard.shown ? 0 : 8
+            Behavior on y { SpringAnimation { spring: 9.0; damping: 0.72; epsilon: 0.2 } }
+        }
+        Behavior on opacity { NumberAnimation { duration: 170; easing.type: Easing.OutCubic } }
+        Behavior on scale { SpringAnimation { spring: 9.0; damping: 0.72; epsilon: 0.002 } }
+        Layout.fillWidth: true
+        Layout.preferredHeight: shown ? 120 : 0
+        radius: Theme.radiusMedium
+        color: Theme.alpha(Theme.surfaceContainerLow, 0.72)
+        border.width: 1
+        border.color: Theme.glassBorder
+
+        Column {
+            anchors.centerIn: parent
+            spacing: 6
+            Text {
+                anchors.horizontalCenter: parent.horizontalCenter
+                text: "󰍉"
+                color: Theme.fgSurfaceVariant
+                font.family: Theme.fontMono
+                font.pixelSize: 22
+            }
+            Text {
+                anchors.horizontalCenter: parent.horizontalCenter
+                text: "No settings matching \"" + root.searchQuery.trim() + "\""
+                color: Theme.fgSurfaceVariant
+                font.family: Theme.fontSans
+                font.pixelSize: 12
             }
         }
     }
