@@ -12,7 +12,7 @@ PanelWindow {
     required property var modelData
     screen: modelData
 
-    readonly property bool isOpen: ShellState.activeOverlay === "media" && Umbriel.isFocusedOutput(modelData)
+    readonly property bool isOpen: ShellState.activeOverlay === "media" && Umbriel.isOverlayOutput(modelData)
     property bool windowVisible: false
     property bool morphStart: false
     property bool morphBehaviorsEnabled: false

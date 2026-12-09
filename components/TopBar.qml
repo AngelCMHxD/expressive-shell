@@ -113,7 +113,7 @@ PanelWindow {
         // =====================================================================
         Rectangle {
             id: clockPill
-            readonly property bool calOpen: ShellState.activeOverlay === "calendar" && Umbriel.isFocusedOutput(modelData)
+            readonly property bool calOpen: ShellState.activeOverlay === "calendar" && Umbriel.isOverlayOutput(modelData)
             anchors.left: parent.left
             anchors.verticalCenter: parent.verticalCenter
             height: 26
@@ -154,7 +154,7 @@ PanelWindow {
                 anchors.fill: parent
                 hoverEnabled: true
                 cursorShape: Qt.PointingHandCursor
-                onClicked: ShellState.toggleOverlay("calendar")
+                onClicked: ShellState.toggleOverlay("calendar", modelData.name)
             }
         }
 
@@ -585,7 +585,7 @@ PanelWindow {
             // Expressive Shell Live Media Pill (stays visible when paused in dark style; left circle toggles play/pause)
             ClippingRectangle {
                 id: mediaPill
-                readonly property bool mediaOpen: ShellState.activeOverlay === "media" && Umbriel.isFocusedOutput(modelData)
+                readonly property bool mediaOpen: ShellState.activeOverlay === "media" && Umbriel.isOverlayOutput(modelData)
                 readonly property bool isBright: mediaOpen || Media.isPlaying
                 readonly property bool showPlayBtn: mediaPillM.containsMouse || mediaPlayM.containsMouse
 
@@ -669,7 +669,7 @@ PanelWindow {
                     acceptedButtons: Qt.LeftButton | Qt.RightButton
                     onClicked: mouse => {
                         if (mouse.button === Qt.RightButton) Media.togglePlay();
-                        else ShellState.toggleOverlay("media");
+                        else ShellState.toggleOverlay("media", modelData.name);
                     }
                 }
 
@@ -913,7 +913,7 @@ PanelWindow {
             Rectangle {
                 id: kbPill
                 visible: ShellState.isTopBarItemEnabled("keyboard") && Umbriel.hasMultipleKeyboardLayouts
-                readonly property bool kbOpen: ShellState.activeOverlay === "keyboard" && Umbriel.isFocusedOutput(modelData)
+                readonly property bool kbOpen: ShellState.activeOverlay === "keyboard" && Umbriel.isOverlayOutput(modelData)
 
                 Layout.preferredWidth: Math.max(24, kbCodeTxt.implicitWidth + 10)
                 Layout.preferredHeight: 24
@@ -945,7 +945,7 @@ PanelWindow {
                         if (mouse.button === Qt.RightButton) {
                             Umbriel.nextKeyboardLayout();
                         } else {
-                            ShellState.toggleOverlay("keyboard");
+                            ShellState.toggleOverlay("keyboard", modelData.name);
                         }
                     }
                 }
@@ -955,7 +955,7 @@ PanelWindow {
             Rectangle {
                 id: bellPill
                 visible: ShellState.isTopBarItemEnabled("notifications")
-                readonly property bool notifOpen: ShellState.activeOverlay === "notifications" && Umbriel.isFocusedOutput(modelData)
+                readonly property bool notifOpen: ShellState.activeOverlay === "notifications" && Umbriel.isOverlayOutput(modelData)
 
                 Layout.preferredWidth: 24
                 Layout.preferredHeight: 24
@@ -1014,7 +1014,7 @@ PanelWindow {
                     anchors.fill: parent
                     hoverEnabled: true
                     cursorShape: Qt.PointingHandCursor
-                    onClicked: ShellState.toggleOverlay("notifications")
+                    onClicked: ShellState.toggleOverlay("notifications", modelData.name)
                 }
             }
 
@@ -1022,7 +1022,7 @@ PanelWindow {
             Rectangle {
                 id: statusPill
                 visible: ShellState.isTopBarItemEnabled("status")
-                readonly property bool qsOpen: ShellState.activeOverlay === "quicksettings" && Umbriel.isFocusedOutput(modelData)
+                readonly property bool qsOpen: ShellState.activeOverlay === "quicksettings" && Umbriel.isOverlayOutput(modelData)
                 readonly property color iconFg: qsOpen ? Theme.fgPrimary : Theme.fgSurface
 
                 Layout.preferredHeight: 24
@@ -1180,7 +1180,7 @@ PanelWindow {
                         if (mouse.button === Qt.RightButton) {
                             ShellState.cycleDockMode();
                         } else {
-                            ShellState.toggleOverlay("quicksettings");
+                            ShellState.toggleOverlay("quicksettings", modelData.name);
                         }
                     }
                 }

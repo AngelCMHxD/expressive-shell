@@ -186,6 +186,26 @@ Singleton {
         return screen.name === focusedOutput;
     }
 
+    // Pin the output where an overlay is activated so moving the cursor across
+    // monitors never drags open panels to another screen.
+    Connections {
+        target: ShellState
+        function onActiveOverlayChanged() {
+            if (!ShellState.activeOverlay) {
+                ShellState.activeOverlayOutput = "";
+            } else if (!ShellState.activeOverlayOutput) {
+                ShellState.activeOverlayOutput = root.focusedOutput;
+            }
+        }
+    }
+
+    function isOverlayOutput(screen) {
+        if (!screen) return true;
+        const target = ShellState.activeOverlayOutput || focusedOutput;
+        if (!target) return true;
+        return screen.name === target;
+    }
+
     function workspacesForOutput(outputName) {
         return workspaces.filter(ws => !outputName || ws.output === outputName);
     }

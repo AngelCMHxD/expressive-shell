@@ -247,7 +247,7 @@ PanelWindow {
                     anchors.fill: parent
                     hoverEnabled: true
                     cursorShape: Qt.PointingHandCursor
-                    onClicked: ShellState.toggleOverlay("launcher")
+                    onClicked: ShellState.toggleOverlay("launcher", modelData.name)
                 }
             }
 

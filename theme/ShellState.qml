@@ -167,6 +167,7 @@ Singleton {
     property bool locked: false
     property bool editingDesktopWidgets: false
     property string activeOverlay: ""
+    property string activeOverlayOutput: ""
     property string previousOverlay: ""
     property real currentCardW: 0
     property real currentCardH: 0
@@ -885,34 +886,44 @@ Singleton {
     onQsTilesChanged: scheduleSave()
     onTopBarItemsChanged: scheduleSave()
 
-    function toggleOverlay(name) {
+    function toggleOverlay(name, outputName) {
         qsInitialPage = "";
         morphFromW = currentCardW;
         morphFromH = currentCardH;
         morphFromRight = currentCardRight;
         previousOverlay = activeOverlay;
-        activeOverlay = (activeOverlay === name) ? "" : name;
+        const targetOut = outputName || "";
+        if (activeOverlay === name && (!targetOut || !activeOverlayOutput || targetOut === activeOverlayOutput)) {
+            activeOverlay = "";
+            activeOverlayOutput = "";
+        } else {
+            if (targetOut) activeOverlayOutput = targetOut;
+            activeOverlay = name;
+        }
         if (activeOverlay === "quicksettings" || activeOverlay === "wallpapers") {
             refreshDeps();
         }
     }
 
-    function openQuickSettingsPage(page) {
+    function openQuickSettingsPage(page, outputName) {
         qsInitialPage = page || "";
         morphFromW = currentCardW;
         morphFromH = currentCardH;
         morphFromRight = currentCardRight;
         previousOverlay = activeOverlay;
+        if (outputName) activeOverlayOutput = outputName;
         activeOverlay = "quicksettings";
     }
 
     function closeOverlay() {
         previousOverlay = activeOverlay;
         activeOverlay = "";
+        activeOverlayOutput = "";
     }
 
     function lock() {
         activeOverlay = "";
+        activeOverlayOutput = "";
         locked = true;
     }
 

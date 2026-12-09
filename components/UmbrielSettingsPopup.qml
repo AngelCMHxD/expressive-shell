@@ -14,7 +14,7 @@ PanelWindow {
     required property var modelData
     screen: modelData
 
-    readonly property bool isOpen: ShellState.activeOverlay === "umbriel" && Umbriel.isFocusedOutput(modelData)
+    readonly property bool isOpen: ShellState.activeOverlay === "umbriel" && Umbriel.isOverlayOutput(modelData)
     property bool windowVisible: false
     property string activeCategory: "layout"
     property string displayedCategory: "layout"
