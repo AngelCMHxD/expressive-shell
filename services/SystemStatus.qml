@@ -324,7 +324,7 @@ Singleton {
     property string ethernetSpeed: ""
 
     function wifiIconForSignal(sig) {
-        if (!hasWifi) return ethernetConnected ? "󰈁" : "󰈂";
+        if (!hasWifi) return ethernetConnected ? "󰈀" : "󰌙";
         if (!wifiEnabled) return "󰤭";
         if (!wifiConnected) return "󰤮";
         if (sig >= 85) return "󰤨";

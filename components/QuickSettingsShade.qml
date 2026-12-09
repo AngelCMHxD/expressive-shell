@@ -1388,7 +1388,7 @@ PanelWindow {
 
                             Text {
                                 anchors.centerIn: parent
-                                text: SystemStatus.ethernetConnected ? "󰈁" : "󰈂"
+                                text: SystemStatus.ethernetConnected ? "󰈀" : "󰌙"
                                 color: SystemStatus.ethernetConnected ? Theme.fgPrimaryContainer : Theme.fgSurfaceVariant
                                 font.family: Theme.fontMono
                                 font.pixelSize: 18
