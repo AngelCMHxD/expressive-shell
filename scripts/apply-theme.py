@@ -5,6 +5,7 @@ import colorsys
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -609,52 +610,316 @@ def run_template_undo(target_id: str) -> None:
                     print(f"template {name}: undo_hook error ({e})", file=sys.stderr)
 
 
-def main() -> int:
-    if len(sys.argv) >= 3 and sys.argv[1] == "--undo":
-        run_template_undo(sys.argv[2])
-        return 0
-    if len(sys.argv) < 2:
-        print("Usage: apply-theme.py <image_path> [dark|light]", file=sys.stderr)
-        return 1
+def _theme_exists(name: str) -> bool:
+    if not name:
+        return False
+    # GTK3 bundles Adwaita and Adwaita-dark as built-in GResources inside libgtk-3
+    if name in ("Adwaita", "Adwaita-dark"):
+        return True
+    home = Path.home()
+    roots = (
+        home / ".themes",
+        home / ".local" / "share" / "themes",
+        Path("/usr/share/themes"),
+    )
+    return any((r / name).is_dir() for r in roots)
 
-    img = sys.argv[1]
-    mode = sys.argv[2] if len(sys.argv) > 2 and sys.argv[2] in ("dark", "light") else "dark"
-    scheme = load_matugen_scheme()
 
-    proc = subprocess.run(
-        [
-            "matugen",
-            "image",
-            img,
-            "--source-color-index",
-            "0",
-            "-t",
-            scheme,
-            "--json",
-            "hex",
-            "--dry-run",
-        ],
+def _resolve_gtk_theme_for_mode(current: str, mode: str) -> str:
+    """Switch a GTK theme name between its light and dark variants while preserving the base theme."""
+    cur = (current or "").strip().strip("'\"")
+    if not cur:
+        return "Adwaita-dark" if mode == "dark" else "Adwaita"
+
+    base = re.sub(r"([:-](?:dark|light))$", "", cur, flags=re.IGNORECASE)
+    if not base:
+        base = "Adwaita"
+
+    if mode == "dark":
+        if re.search(r"[:-]dark$", cur, flags=re.IGNORECASE):
+            return cur
+        for cand in (f"{base}-dark", f"{base}-Dark", f"{base}:dark"):
+            if _theme_exists(cand):
+                return cand
+        return cur
+    else:
+        if not re.search(r"[:-]dark$", cur, flags=re.IGNORECASE):
+            return cur
+        for cand in (base, f"{base}-light", f"{base}-Light"):
+            if _theme_exists(cand):
+                return cand
+        return cur
+
+
+def _update_ini_section(path: Path, section: str, updates: dict[str, str], create: bool = True) -> None:
+    """Update key=value pairs in an INI section while preserving all other sections/keys/comments."""
+    if not path.is_file():
+        if not create:
+            return
+        lines = [f"[{section}]"] + [f"{k}={v}" for k, v in updates.items()]
+        atomic_write(path, "\n".join(lines) + "\n")
+        return
+
+    original = path.read_text(encoding="utf-8", errors="replace")
+    lines = original.splitlines()
+    out: list[str] = []
+    in_section = False
+    found_section = False
+    remaining = dict(updates)
+    header_re = re.compile(r"^\s*\[([^\]]+)\]\s*$")
+
+    for line in lines:
+        m = header_re.match(line)
+        if m:
+            if in_section and remaining:
+                for k, v in remaining.items():
+                    out.append(f"{k}={v}")
+                remaining.clear()
+            in_section = m.group(1).strip() == section
+            if in_section:
+                found_section = True
+            out.append(line)
+            continue
+
+        if in_section and "=" in line and not line.lstrip().startswith(("#", ";")):
+            key = line.split("=", 1)[0].strip()
+            if key in remaining:
+                out.append(f"{key}={remaining.pop(key)}")
+                continue
+        out.append(line)
+
+    if in_section and remaining:
+        for k, v in remaining.items():
+            out.append(f"{k}={v}")
+        remaining.clear()
+
+    if not found_section and remaining:
+        if out and out[-1].strip():
+            out.append("")
+        out.append(f"[{section}]")
+        for k, v in remaining.items():
+            out.append(f"{k}={v}")
+
+    rendered = "\n".join(out) + "\n"
+    if rendered != original:
+        atomic_write(path, rendered)
+
+
+def _sync_gsettings(mode: str) -> str:
+    """Sync org.gnome.desktop.interface color-scheme (and gtk-theme).
+
+    Updating org.gnome.desktop.interface color-scheme also triggers
+    xdg-desktop-portal-gtk / xdg-desktop-portal-gnome to emit
+    org.freedesktop.appearance.color-scheme (1=dark, 2=light) over D-Bus.
+    """
+    desired_scheme = "prefer-dark" if mode == "dark" else "prefer-light"
+    resolved_gtk_theme = "Adwaita-dark" if mode == "dark" else "Adwaita"
+
+    if not shutil.which("gsettings"):
+        return resolved_gtk_theme
+
+    # 1) color-scheme -> drives XDG Desktop Portal, GTK4/libadwaita, Chromium, Electron, Firefox, Flatpak, Qt6
+    cur_scheme = subprocess.run(
+        ["gsettings", "get", "org.gnome.desktop.interface", "color-scheme"],
         capture_output=True,
         text=True,
         check=False,
     )
-    if proc.returncode != 0:
-        print(proc.stderr, file=sys.stderr)
-        return proc.returncode
+    if cur_scheme.returncode == 0 and cur_scheme.stdout.strip().strip("'\"") != desired_scheme:
+        subprocess.run(
+            ["gsettings", "set", "org.gnome.desktop.interface", "color-scheme", desired_scheme],
+            capture_output=True,
+            check=False,
+        )
 
-    data = json.loads(proc.stdout)
-    colors = data.get("colors", {})
-    palettes = {
-        "dark": build_palette(colors, "dark"),
-        "light": build_palette(colors, "light"),
-    }
-    payload = {
-        "dark": palettes["dark"],
-        "light": palettes["light"],
-        "wallpaper": img,
-    }
+    # 2) gtk-theme -> drives legacy GTK3 and toolkits checking for -dark suffix
+    cur_theme_res = subprocess.run(
+        ["gsettings", "get", "org.gnome.desktop.interface", "gtk-theme"],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    if cur_theme_res.returncode == 0:
+        cur_theme = cur_theme_res.stdout.strip().strip("'\"")
+        resolved_gtk_theme = _resolve_gtk_theme_for_mode(cur_theme, mode)
+        if resolved_gtk_theme != cur_theme:
+            subprocess.run(
+                ["gsettings", "set", "org.gnome.desktop.interface", "gtk-theme", resolved_gtk_theme],
+                capture_output=True,
+                check=False,
+            )
 
-    atomic_write(QS_COLORS, json.dumps(payload, indent=2) + "\n")
+    return resolved_gtk_theme
+
+
+def _sync_gtk_ini(mode: str, gtk_theme: str) -> None:
+    """Sync GTK 3 & GTK 4 settings.ini (and GTK 2 .gtkrc-2.0 if present)."""
+    prefer_dark = "1" if mode == "dark" else "0"
+    for gtk_dir in ("gtk-3.0", "gtk-4.0"):
+        ini_path = CONFIG / gtk_dir / "settings.ini"
+        updates = {"gtk-application-prefer-dark-theme": prefer_dark}
+        if ini_path.is_file():
+            existing = ini_path.read_text(encoding="utf-8", errors="replace")
+            m = re.search(r"^\s*gtk-theme-name\s*=\s*(.+?)\s*$", existing, flags=re.MULTILINE)
+            if m:
+                updates["gtk-theme-name"] = _resolve_gtk_theme_for_mode(m.group(1), mode)
+            else:
+                updates["gtk-theme-name"] = gtk_theme
+        else:
+            updates["gtk-theme-name"] = gtk_theme
+        try:
+            _update_ini_section(ini_path, "Settings", updates, create=True)
+        except OSError as exc:
+            print(f"apply-theme: failed updating {ini_path}: {exc}", file=sys.stderr)
+
+    gtk2_rc = Path.home() / ".gtkrc-2.0"
+    if gtk2_rc.is_file():
+        try:
+            original = gtk2_rc.read_text(encoding="utf-8", errors="replace")
+            m = re.search(r'^(\s*gtk-theme-name\s*=\s*")([^"]+)(")', original, flags=re.MULTILINE)
+            if m:
+                new_theme = _resolve_gtk_theme_for_mode(m.group(2), mode)
+                if new_theme != m.group(2):
+                    updated = original[: m.start(2)] + new_theme + original[m.end(2) :]
+                    atomic_write(gtk2_rc, updated)
+        except OSError:
+            pass
+
+
+def _sync_cosmic_mode(mode: str) -> None:
+    """Sync libcosmic dark/light preference (live-watched by COSMIC apps)."""
+    cosmic_mode = CONFIG / "cosmic" / "com.system76.CosmicTheme.Mode" / "v1" / "is_dark"
+    desired = "true\n" if mode == "dark" else "false\n"
+    try:
+        if cosmic_mode.is_file() and cosmic_mode.read_text(encoding="utf-8", errors="replace") == desired:
+            return
+        atomic_write(cosmic_mode, desired)
+    except OSError:
+        pass
+
+
+def _sync_qtct_paths() -> None:
+    """Repair broken cross-user color_scheme_path entries in qt5ct/qt6ct if the local file exists."""
+    for tool in ("qt6ct", "qt5ct"):
+        conf = CONFIG / tool / f"{tool}.conf"
+        if not conf.is_file():
+            continue
+        try:
+            text = conf.read_text(encoding="utf-8", errors="replace")
+            m = re.search(r"^\s*color_scheme_path\s*=\s*(.+?)\s*$", text, flags=re.MULTILINE)
+            if not m:
+                continue
+            raw_path = Path(os.path.expanduser(m.group(1)))
+            if raw_path.is_file():
+                continue
+            local_candidate = CONFIG / tool / "colors" / raw_path.name
+            if local_candidate.is_file():
+                _update_ini_section(conf, "Appearance", {"color_scheme_path": str(local_candidate)}, create=False)
+        except OSError:
+            pass
+
+
+def _sync_xsettingsd(gtk_theme: str) -> None:
+    """Update xsettingsd Net/ThemeName and reload if xsettingsd config exists."""
+    conf = CONFIG / "xsettingsd" / "xsettingsd.conf"
+    if not conf.is_file():
+        return
+    try:
+        original = conf.read_text(encoding="utf-8", errors="replace")
+        m = re.search(r'^(\s*Net/ThemeName\s+")([^"]+)(")', original, flags=re.MULTILINE)
+        if m and m.group(2) != gtk_theme:
+            updated = original[: m.start(2)] + gtk_theme + original[m.end(2) :]
+            atomic_write(conf, updated)
+            if shutil.which("pkill"):
+                subprocess.run(["pkill", "-HUP", "-x", "xsettingsd"], capture_output=True, check=False)
+    except OSError:
+        pass
+
+
+def sync_system_color_scheme(mode: str) -> None:
+    """Propagate light/dark preference across Linux desktop theme mechanisms."""
+    gtk_theme = _sync_gsettings(mode)
+    _sync_gtk_ini(mode, gtk_theme)
+    _sync_cosmic_mode(mode)
+    _sync_qtct_paths()
+    _sync_xsettingsd(gtk_theme)
+
+
+def load_cached_palettes(img: str, scheme: str) -> dict | None:
+    if not QS_COLORS.is_file():
+        return None
+    try:
+        cached = json.loads(QS_COLORS.read_text(encoding="utf-8"))
+        if (
+            cached.get("wallpaper") == img
+            and cached.get("scheme") == scheme
+            and isinstance(cached.get("dark"), dict)
+            and isinstance(cached.get("light"), dict)
+        ):
+            return {"dark": cached["dark"], "light": cached["light"]}
+    except Exception:
+        pass
+    return None
+
+
+def main() -> int:
+    if len(sys.argv) >= 3 and sys.argv[1] == "--undo":
+        run_template_undo(sys.argv[2])
+        return 0
+    if len(sys.argv) >= 3 and sys.argv[1] == "--system-only":
+        mode = sys.argv[2] if sys.argv[2] in ("dark", "light") else "dark"
+        sync_system_color_scheme(mode)
+        return 0
+    if len(sys.argv) < 2:
+        print("Usage: apply-theme.py <image_path> [dark|light] | --system-only <dark|light>", file=sys.stderr)
+        return 1
+
+    img = sys.argv[1]
+    mode = sys.argv[2] if len(sys.argv) > 2 and sys.argv[2] in ("dark", "light") else "dark"
+    force = "--force" in sys.argv[3:]
+
+    # Sync system color scheme first so apps react immediately without waiting on matugen
+    sync_system_color_scheme(mode)
+
+    scheme = load_matugen_scheme()
+    palettes = None if force else load_cached_palettes(img, scheme)
+
+    if palettes is None:
+        proc = subprocess.run(
+            [
+                "matugen",
+                "image",
+                img,
+                "--source-color-index",
+                "0",
+                "-t",
+                scheme,
+                "--json",
+                "hex",
+                "--dry-run",
+            ],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        if proc.returncode != 0:
+            print(proc.stderr, file=sys.stderr)
+            return proc.returncode
+
+        data = json.loads(proc.stdout)
+        colors = data.get("colors", {})
+        palettes = {
+            "dark": build_palette(colors, "dark"),
+            "light": build_palette(colors, "light"),
+        }
+        payload = {
+            "dark": palettes["dark"],
+            "light": palettes["light"],
+            "wallpaper": img,
+            "scheme": scheme,
+        }
+        atomic_write(QS_COLORS, json.dumps(payload, indent=2) + "\n")
+
     atomic_write(UMBRIEL_COLORS, build_umbriel_toml(palettes[mode]))
     process_noctalia_templates(palettes, mode, img)
     subprocess.run(["umbriel", "msg", "config-reload"], capture_output=True, check=False)
