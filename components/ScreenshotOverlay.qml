@@ -225,9 +225,11 @@ PanelWindow {
 
     onIsOpenChanged: {
         if (isOpen) {
+            toolScrim.animEnabled = false;
             hasSelection = false;
             selX = 0; selY = 0; selW = 0; selH = 0;
             activeTool = "select";
+            toolScrim.animEnabled = true;
             colorPickerOpen = false;
             textEditing = false;
             annotations = [];
@@ -456,11 +458,31 @@ PanelWindow {
             }
         }
 
-        // 4-rectangle cutout scrim so the selected region stays 100% bright & crisp
-        Rectangle {
-            visible: !shotWin.hasSelection && shotWin.activeTool === "select"
+        // Circular cutout scrim using a pure GPU Rectangle (no Canvas/FBO)
+        Item {
+            id: toolScrim
             anchors.fill: parent
-            color: Qt.rgba(0, 0, 0, 0.45)
+            clip: true
+            property bool animEnabled: true
+            property real clearProgress: (!shotWin.hasSelection && shotWin.activeTool !== "select") ? 1.0 : 0.0
+            Behavior on clearProgress {
+                enabled: toolScrim.animEnabled
+                NumberAnimation { duration: 300; easing.type: Easing.OutCubic }
+            }
+            visible: !shotWin.hasSelection && clearProgress < 0.999
+
+            readonly property real maxR: Math.ceil(Math.hypot(width / 2, height / 2)) + 2
+            readonly property real holeR: maxR * clearProgress
+
+            Rectangle {
+                anchors.centerIn: parent
+                width: (toolScrim.holeR + toolScrim.maxR) * 2
+                height: width
+                radius: width / 2
+                color: "transparent"
+                border.width: toolScrim.maxR
+                border.color: Qt.rgba(0, 0, 0, 0.45)
+            }
         }
 
         // Top scrim
@@ -469,7 +491,7 @@ PanelWindow {
             x: 0; y: 0
             width: parent.width
             height: Math.max(0, shotWin.visY)
-            color: Qt.rgba(0, 0, 0, 0.50)
+            color: Qt.rgba(0, 0, 0, 0.45)
         }
         // Bottom scrim
         Rectangle {
@@ -477,7 +499,7 @@ PanelWindow {
             x: 0; y: Math.max(0, shotWin.visY) + Math.max(0, shotWin.visH)
             width: parent.width
             height: Math.max(0, parent.height - y)
-            color: Qt.rgba(0, 0, 0, 0.50)
+            color: Qt.rgba(0, 0, 0, 0.45)
         }
         // Left scrim
         Rectangle {
@@ -485,7 +507,7 @@ PanelWindow {
             x: 0; y: Math.max(0, shotWin.visY)
             width: Math.max(0, shotWin.visX)
             height: Math.max(0, shotWin.visH)
-            color: Qt.rgba(0, 0, 0, 0.50)
+            color: Qt.rgba(0, 0, 0, 0.45)
         }
         // Right scrim
         Rectangle {
@@ -494,7 +516,7 @@ PanelWindow {
             y: Math.max(0, shotWin.visY)
             width: Math.max(0, parent.width - x)
             height: Math.max(0, shotWin.visH)
-            color: Qt.rgba(0, 0, 0, 0.50)
+            color: Qt.rgba(0, 0, 0, 0.45)
         }
 
         // Unified Region-Select & Annotation Interaction Layer
