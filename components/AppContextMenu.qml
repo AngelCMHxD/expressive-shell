@@ -55,6 +55,7 @@ PanelWindow {
     Rectangle {
         id: menuCard
         readonly property bool pinned: ShellState.isAppPinned(ShellState.appMenuId)
+        readonly property bool running: Umbriel.windows.some(w => w.app_id === ShellState.appMenuId && !w.scratchpad)
 
         width: 196
         height: menuCol.implicitHeight + 12
@@ -201,6 +202,108 @@ PanelWindow {
                     onClicked: {
                         ShellState.togglePinApp(ShellState.appMenuId);
                         ShellState.closeAppMenu();
+                    }
+                }
+            }
+
+            // Open file location
+            Rectangle {
+                Layout.fillWidth: true
+                Layout.preferredHeight: 36
+                radius: 12
+                color: locM.containsMouse ? Theme.surfaceContainerHighest : "transparent"
+                Behavior on color { ColorAnimation { duration: Motion.fast } }
+
+                RowLayout {
+                    anchors.fill: parent
+                    anchors.leftMargin: 12
+                    anchors.rightMargin: 12
+                    spacing: 10
+
+                    Text {
+                        text: "󰉋"
+                        color: Theme.fgSurface
+                        font.family: Theme.fontMono
+                        font.pixelSize: 15
+                    }
+                    Text {
+                        Layout.fillWidth: true
+                        elide: Text.ElideRight
+                        text: "Open file location"
+                        color: Theme.fgSurface
+                        font.family: Theme.fontSans
+                        font.pixelSize: 12
+                        font.weight: Font.Medium
+                    }
+                }
+
+                MouseArea {
+                    id: locM
+                    anchors.fill: parent
+                    hoverEnabled: true
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: {
+                        const id = ShellState.appMenuId;
+                        ShellState.closeAppMenu();
+                        if (ShellState.activeOverlay === "launcher") ShellState.closeOverlay();
+                        Umbriel.openAppLocation(id);
+                    }
+                }
+            }
+
+            // Divider before End task
+            Rectangle {
+                visible: menuCard.running
+                Layout.fillWidth: true
+                Layout.preferredHeight: 1
+                Layout.leftMargin: 8
+                Layout.rightMargin: 8
+                Layout.topMargin: 2
+                Layout.bottomMargin: 2
+                color: Theme.alpha(Theme.outlineVariant, 0.5)
+            }
+
+            // End task (Windows 11 style force-terminate for frozen apps)
+            Rectangle {
+                visible: menuCard.running
+                Layout.fillWidth: true
+                Layout.preferredHeight: 36
+                radius: 12
+                color: endM.containsMouse ? Theme.alpha("#EF4444", 0.22) : "transparent"
+                Behavior on color { ColorAnimation { duration: Motion.fast } }
+
+                RowLayout {
+                    anchors.fill: parent
+                    anchors.leftMargin: 12
+                    anchors.rightMargin: 12
+                    spacing: 10
+
+                    Text {
+                        text: "󰅙"
+                        color: "#EF4444"
+                        font.family: Theme.fontMono
+                        font.pixelSize: 15
+                    }
+                    Text {
+                        Layout.fillWidth: true
+                        elide: Text.ElideRight
+                        text: "End task"
+                        color: endM.containsMouse ? "#FCA5A5" : "#EF4444"
+                        font.family: Theme.fontSans
+                        font.pixelSize: 12
+                        font.weight: Font.DemiBold
+                    }
+                }
+
+                MouseArea {
+                    id: endM
+                    anchors.fill: parent
+                    hoverEnabled: true
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: {
+                        const id = ShellState.appMenuId;
+                        ShellState.closeAppMenu();
+                        Umbriel.terminateApp(id);
                     }
                 }
             }

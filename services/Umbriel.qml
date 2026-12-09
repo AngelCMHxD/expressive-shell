@@ -82,6 +82,79 @@ Singleton {
         msg(["window-focus", String(winId)]);
     }
 
+    function terminateWindow(win) {
+        if (!win) return;
+        const pid = Number(win.pid);
+        if (!isNaN(pid) && pid > 0) {
+            Quickshell.execDetached(["kill", "-9", String(pid)]);
+            return;
+        }
+        if (win.id !== undefined) {
+            msg(["window-close", String(win.id)]);
+        }
+        if (win.app_id) {
+            terminateApp(win.app_id);
+        }
+    }
+
+    function openAppLocation(appId) {
+        if (!appId) return;
+        const entry = DesktopEntries.heuristicLookup(appId);
+        let exe = "";
+        if (entry && entry.command && entry.command.length > 0) {
+            exe = String(entry.command[0] || "");
+            if (exe === "env" || exe === "/usr/bin/env") {
+                for (let i = 1; i < entry.command.length; i++) {
+                    const tok = String(entry.command[i] || "");
+                    if (tok && tok.indexOf("=") === -1) { exe = tok; break; }
+                }
+            }
+        }
+        if (!exe) {
+            const raw = String(appId).trim();
+            const parts = raw.split(".");
+            exe = parts[parts.length - 1] || raw;
+        }
+        Quickshell.execDetached([
+            "sh", "-c",
+            "p=$(command -v \"$1\" 2>/dev/null || true); " +
+            "if [ -n \"$p\" ]; then " +
+            "  real=$(readlink -f \"$p\" 2>/dev/null || echo \"$p\"); " +
+            "  dir=$(dirname \"$real\"); " +
+            "  exec xdg-open \"$dir\"; " +
+            "elif [ -d \"$HOME/.local/share/flatpak/app/$2\" ]; then " +
+            "  exec xdg-open \"$HOME/.local/share/flatpak/app/$2\"; " +
+            "elif [ -d \"/var/lib/flatpak/app/$2\" ]; then " +
+            "  exec xdg-open \"/var/lib/flatpak/app/$2\"; " +
+            "fi",
+            "--", exe, String(appId)
+        ]);
+    }
+
+    function terminateApp(appId) {
+        if (!appId) return;
+        const wins = windows.filter(w => w.app_id === appId && !w.scratchpad);
+        const pids = [];
+        for (const w of wins) {
+            const pid = Number(w.pid);
+            if (!isNaN(pid) && pid > 0 && pids.indexOf(pid) === -1) {
+                pids.push(pid);
+            }
+        }
+        if (pids.length > 0) {
+            Quickshell.execDetached(["kill", "-9", ...pids.map(p => String(p))]);
+            return;
+        }
+        const raw = String(appId).trim();
+        const parts = raw.split(".");
+        const base = parts[parts.length - 1] || raw;
+        Quickshell.execDetached([
+            "sh", "-c",
+            "pkill -9 -i -x \"$1\" 2>/dev/null || pkill -9 -i -x \"$2\" 2>/dev/null || pkill -9 -i -f \"$2\" 2>/dev/null || true",
+            "--", raw, base
+        ]);
+    }
+
     function toggleOverview() {
         msg(["overview-toggle"]);
     }
