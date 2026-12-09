@@ -1104,8 +1104,8 @@ PanelWindow {
                             visible: tileSlot.tid === "dnd"
                             anchors.fill: parent
                             icon: ShellState.dnd ? "󰂛" : "󰂚"
-                            label: "Modes"
-                            sublabel: ShellState.dnd ? "Do Not Disturb" : "Normal"
+                            label: "Do Not Disturb"
+                            sublabel: ShellState.dnd ? "Notifications muted" : "Notifications on"
                             active: ShellState.dnd
                             onClicked: ShellState.dnd = !ShellState.dnd
                         }
