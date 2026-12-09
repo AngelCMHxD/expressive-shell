@@ -305,8 +305,9 @@ Singleton {
     }
 
     // =========================================================================
-    // Wi-Fi (nmcli status + network list + connect/disconnect)
+    // Wi-Fi & Ethernet (nmcli status + network list + connect/disconnect)
     // =========================================================================
+    property bool hasWifi: true
     property bool wifiEnabled: true
     property bool wifiConnected: true
     property string wifiSsid: ""
@@ -316,7 +317,14 @@ Singleton {
     property string wifiStatusMsg: ""
     property string wifiConnectingSsid: ""
 
+    property bool ethernetConnected: false
+    property string ethernetDevice: ""
+    property string ethernetConnection: ""
+    property string ethernetIp: ""
+    property string ethernetSpeed: ""
+
     function wifiIconForSignal(sig) {
+        if (!hasWifi) return ethernetConnected ? "󰈁" : "󰈂";
         if (!wifiEnabled) return "󰤭";
         if (!wifiConnected) return "󰤮";
         if (sig >= 85) return "󰤨";
@@ -325,22 +333,63 @@ Singleton {
         return "󰤟";
     }
 
+    function toggleEthernet() {
+        if (!ethernetDevice) return;
+        const action = ethernetConnected ? "disconnect" : "connect";
+        Quickshell.execDetached(["nmcli", "dev", action, ethernetDevice]);
+        netRefreshTimer.restart();
+    }
+
+    Timer {
+        id: netRefreshTimer
+        interval: 900
+        repeat: false
+        onTriggered: { if (!wifiProc.running) wifiProc.running = true; }
+    }
+
     property var _wifiBuf: []
 
     Process {
         id: wifiProc
-        command: ["sh", "-c", "printf '%s|%s\\n' \"$(nmcli radio wifi 2>/dev/null)\" \"$(nmcli -t -f ACTIVE,SSID,SIGNAL dev wifi list --rescan no 2>/dev/null | awk -F: '$1==\"yes\"{print $2 \"|\" $3; exit}')\""]
+        command: [
+            "sh", "-c",
+            "HAS_W=$(nmcli -t -f TYPE dev status 2>/dev/null | grep -qx wifi && echo 1 || echo 0); " +
+            "RADIO=$(nmcli radio wifi 2>/dev/null || true); " +
+            "WINFO=$(nmcli -t -f ACTIVE,SSID,SIGNAL dev wifi list --rescan no 2>/dev/null | awk -F: '$1==\"yes\"{print $2 \"|\" $3; exit}'); " +
+            "ETH=$(nmcli -t -f DEVICE,TYPE,STATE,CONNECTION dev status 2>/dev/null | awk -F: '$2==\"ethernet\"{print $1 \"|\" $3 \"|\" $4; exit}'); " +
+            "EDEV=$(printf '%s' \"$ETH\" | cut -d'|' -f1); " +
+            "EIP=''; ESPD=''; " +
+            "if [ -n \"$EDEV\" ]; then " +
+            "  EIP=$(nmcli -g IP4.ADDRESS dev show \"$EDEV\" 2>/dev/null | head -n1 | cut -d'/' -f1); " +
+            "  ESPD=$(cat \"/sys/class/net/$EDEV/speed\" 2>/dev/null || true); " +
+            "fi; " +
+            "printf '%s|%s|%s|%s|%s|%s\\n' \"$HAS_W\" \"$RADIO\" \"$WINFO\" \"$ETH\" \"$EIP\" \"$ESPD\""
+        ]
         running: true
         stdout: SplitParser {
             onRead: line => {
                 const parts = line.trim().split("|");
+                // Format: HAS_W | RADIO | SSID | SIGNAL | EDEV | ESTATE | ECON | EIP | ESPD
                 if (parts.length >= 2) {
-                    root.wifiEnabled = parts[0] === "enabled";
-                    root.wifiSsid = parts[1];
-                    root.wifiConnected = root.wifiEnabled && root.wifiSsid.length > 0;
-                    if (parts.length >= 3) {
-                        const sig = parseInt(parts[2], 10);
+                    root.hasWifi = parts[0] === "1";
+                    root.wifiEnabled = parts[1] === "enabled";
+                    const hasWinfo = parts.length >= 9;
+                    const off = hasWinfo ? 2 : 1;
+                    root.wifiSsid = hasWinfo ? parts[2] : "";
+                    root.wifiConnected = root.hasWifi && root.wifiEnabled && root.wifiSsid.length > 0;
+                    if (hasWinfo) {
+                        const sig = parseInt(parts[3], 10);
                         if (!isNaN(sig)) root.wifiSignal = sig;
+                    }
+                    const ethIdx = hasWinfo ? 4 : 3;
+                    if (parts.length >= ethIdx + 3) {
+                        root.ethernetDevice = parts[ethIdx] || "";
+                        const st = parts[ethIdx + 1] || "";
+                        root.ethernetConnected = st === "connected";
+                        root.ethernetConnection = parts[ethIdx + 2] || "";
+                        root.ethernetIp = parts[ethIdx + 3] || "";
+                        const spd = parseInt(parts[ethIdx + 4] || "", 10);
+                        root.ethernetSpeed = (!isNaN(spd) && spd > 0) ? (spd + " Mbps") : "";
                     }
                 }
             }

@@ -1022,17 +1022,21 @@ PanelWindow {
                         Layout.fillWidth: true
                         Layout.preferredHeight: (tid === "wifi" || tid === "bluetooth") ? 62 : 58
 
-                        // Wi-Fi SplitTile
+                        // Wi-Fi / Ethernet SplitTile
                         SplitTile {
                             visible: tileSlot.tid === "wifi"
                             anchors.fill: parent
                             icon: SystemStatus.wifiIconForSignal(SystemStatus.wifiSignal)
-                            label: "Wi-Fi"
-                            sublabel: SystemStatus.wifiConnected
-                                ? SystemStatus.wifiSsid
-                                : (SystemStatus.wifiEnabled ? "Networks available" : "Off")
-                            active: SystemStatus.wifiEnabled
-                            onToggleClicked: SystemStatus.toggleWifi()
+                            label: SystemStatus.hasWifi ? "Wi-Fi" : "Ethernet"
+                            sublabel: SystemStatus.hasWifi
+                                ? (SystemStatus.wifiConnected
+                                    ? SystemStatus.wifiSsid
+                                    : (SystemStatus.wifiEnabled ? "Networks available" : "Off"))
+                                : (SystemStatus.ethernetConnected
+                                    ? (SystemStatus.ethernetIp || SystemStatus.ethernetConnection || "Connected")
+                                    : "Disconnected")
+                            active: SystemStatus.hasWifi ? SystemStatus.wifiEnabled : SystemStatus.ethernetConnected
+                            onToggleClicked: SystemStatus.hasWifi ? SystemStatus.toggleWifi() : SystemStatus.toggleEthernet()
                             onMenuClicked: qsWin.openSubPage("wifi")
                         }
 
@@ -1208,7 +1212,7 @@ PanelWindow {
 
                 Text {
                     text: qsWin.activePage === "wifi"
-                        ? "Internet & Wi-Fi"
+                        ? (SystemStatus.hasWifi ? "Internet & Wi-Fi" : "Ethernet")
                         : (qsWin.activePage === "bluetooth"
                             ? "Bluetooth"
                             : (qsWin.activePage === "audio"
@@ -1344,9 +1348,85 @@ PanelWindow {
                         anchors.fill: parent
                         cursorShape: Qt.PointingHandCursor
                         onClicked: {
-                            if (qsWin.activePage === "wifi") SystemStatus.toggleWifi();
-                            else SystemStatus.toggleBluetooth();
+                            if (qsWin.activePage === "wifi") {
+                                if (SystemStatus.hasWifi) SystemStatus.toggleWifi();
+                                else SystemStatus.toggleEthernet();
+                            } else {
+                                SystemStatus.toggleBluetooth();
+                            }
                         }
+                    }
+                }
+            }
+
+            // --- ETHERNET DETAILS (when no Wi-Fi adapter is present) ---
+            Rectangle {
+                visible: qsWin.activePage === "wifi" && !SystemStatus.hasWifi
+                Layout.fillWidth: true
+                Layout.preferredHeight: ethCol.implicitHeight + 24
+                radius: 18
+                color: Theme.surfaceContainerHigh
+
+                ColumnLayout {
+                    id: ethCol
+                    anchors.left: parent.left
+                    anchors.right: parent.right
+                    anchors.top: parent.top
+                    anchors.margins: 12
+                    spacing: 8
+
+                    RowLayout {
+                        Layout.fillWidth: true
+                        spacing: 10
+
+                        Text {
+                            text: SystemStatus.ethernetConnected ? "󰈁" : "󰈂"
+                            color: SystemStatus.ethernetConnected ? Theme.primary : Theme.fgSurfaceVariant
+                            font.family: Theme.fontMono
+                            font.pixelSize: 20
+                        }
+
+                        ColumnLayout {
+                            Layout.fillWidth: true
+                            spacing: 1
+                            Text {
+                                text: SystemStatus.ethernetConnection || (SystemStatus.ethernetConnected ? "Wired connection" : "Ethernet")
+                                color: Theme.fgSurface
+                                font.family: Theme.fontSans
+                                font.pixelSize: 13
+                                font.weight: Font.DemiBold
+                                elide: Text.ElideRight
+                                Layout.fillWidth: true
+                            }
+                            Text {
+                                text: SystemStatus.ethernetConnected ? "Connected" : "Disconnected"
+                                color: SystemStatus.ethernetConnected ? Theme.primary : Theme.fgSurfaceVariant
+                                font.family: Theme.fontSans
+                                font.pixelSize: 11
+                            }
+                        }
+                    }
+
+                    Rectangle {
+                        Layout.fillWidth: true
+                        Layout.preferredHeight: 1
+                        color: Theme.alpha(Theme.outlineVariant, 0.4)
+                    }
+
+                    GridLayout {
+                        Layout.fillWidth: true
+                        columns: 2
+                        rowSpacing: 4
+                        columnSpacing: 12
+
+                        Text { text: "Interface"; color: Theme.fgSurfaceVariant; font.family: Theme.fontSans; font.pixelSize: 11 }
+                        Text { text: SystemStatus.ethernetDevice || "—"; color: Theme.fgSurface; font.family: Theme.fontMono; font.pixelSize: 11; Layout.alignment: Qt.AlignRight }
+
+                        Text { text: "IPv4"; color: Theme.fgSurfaceVariant; font.family: Theme.fontSans; font.pixelSize: 11 }
+                        Text { text: SystemStatus.ethernetIp || "—"; color: Theme.fgSurface; font.family: Theme.fontMono; font.pixelSize: 11; Layout.alignment: Qt.AlignRight }
+
+                        Text { text: "Link speed"; color: Theme.fgSurfaceVariant; font.family: Theme.fontSans; font.pixelSize: 11 }
+                        Text { text: SystemStatus.ethernetSpeed || "—"; color: Theme.fgSurface; font.family: Theme.fontMono; font.pixelSize: 11; Layout.alignment: Qt.AlignRight }
                     }
                 }
             }
@@ -1354,7 +1434,7 @@ PanelWindow {
             // --- WI-FI NETWORK LIST ---
             ColumnLayout {
                 id: wifiSection
-                visible: qsWin.activePage === "wifi"
+                visible: qsWin.activePage === "wifi" && SystemStatus.hasWifi
                 Layout.fillWidth: true
                 spacing: 6
 
@@ -2855,10 +2935,10 @@ PanelWindow {
                         }
                     }
 
-                    // Auto-apply updates (dev)
+                    // Auto-apply updates
                     Rectangle {
                         width: parent.width
-                        height: 52
+                        height: 46
                         topLeftRadius: 6; topRightRadius: 6
                         bottomLeftRadius: 6; bottomRightRadius: 6
                         color: Theme.surfaceContainerHigh
@@ -2867,22 +2947,13 @@ PanelWindow {
                             anchors.fill: parent
                             anchors.leftMargin: 14
                             anchors.rightMargin: 12
-                            ColumnLayout {
+                            Text {
                                 Layout.fillWidth: true
-                                spacing: 1
-                                Text {
-                                    text: "Auto-apply updates (dev)"
-                                    color: Theme.fgSurface
-                                    font.family: Theme.fontSans
-                                    font.pixelSize: 12
-                                    font.weight: Font.Medium
-                                }
-                                Text {
-                                    text: "Pull & restart shell automatically"
-                                    color: Theme.fgSurfaceVariant
-                                    font.family: Theme.fontSans
-                                    font.pixelSize: 10
-                                }
+                                text: "Auto-apply updates"
+                                color: Theme.fgSurface
+                                font.family: Theme.fontSans
+                                font.pixelSize: 12
+                                font.weight: Font.Medium
                             }
                             Rectangle {
                                 Layout.preferredWidth: 44
