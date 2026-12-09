@@ -51,14 +51,25 @@ Scope {
         target: ShellState
         function onLockedChanged() {
             if (ShellState.locked && !lockScope.sessionLocked) {
-                // Phase 1: fade frosted wallpaper curtain directly over live apps
+                // Phase 1: map frosted wallpaper curtain first, then fade in on next frame
                 curtainFadeOut.stop();
                 curtainHideAfterLock.stop();
+                curtainFadeIn.stop();
                 lockScope.curtainOpacity = 0.0;
                 lockScope.curtainVisible = true;
-                curtainFadeIn.restart();
+                curtainFadeInTrigger.restart();
             } else if (!ShellState.locked && lockScope.sessionLocked) {
                 lockScope.sessionLocked = false;
+            }
+        }
+    }
+
+    Timer {
+        id: curtainFadeInTrigger
+        interval: 25
+        onTriggered: {
+            if (ShellState.locked && !lockScope.sessionLocked) {
+                curtainFadeIn.restart();
             }
         }
     }
@@ -82,11 +93,13 @@ Scope {
         }
     }
 
+    // Unmap the hidden curtain only AFTER the lockscreen entrance animation finishes
+    // so tearing down the full-screen PanelWindow surfaces never stalls the fade-in.
     Timer {
         id: curtainHideAfterLock
-        interval: 90
+        interval: 550
         onTriggered: {
-            if (lockScope.sessionLocked) {
+            if (lockScope.sessionLocked && !lockScope.unlocking) {
                 lockScope.curtainVisible = false;
             }
         }
@@ -153,12 +166,23 @@ Scope {
         }
     }
 
+    Timer {
+        id: fprintStartTimer
+        interval: 450
+        onTriggered: {
+            if (SystemStatus.hasFingerprint && lockScope.sessionLocked && !lockScope.unlocking && !fprintProc.running) {
+                fprintProc.running = true;
+            }
+        }
+    }
+
     onSessionLockedChanged: {
         if (sessionLocked && SystemStatus.hasFingerprint) {
             fprintHint = "";
             fprintRetryTimer.stop();
-            if (!fprintProc.running) fprintProc.running = true;
+            fprintStartTimer.restart();
         } else {
+            fprintStartTimer.stop();
             fprintRetryTimer.stop();
             if (fprintProc.running) fprintProc.running = false;
             fprintHint = "";
@@ -170,6 +194,7 @@ Scope {
         interval: 170
         onTriggered: {
             // Phase 3a: map opaque curtain FIRST while WlSessionLock is still active
+            curtainHideAfterLock.stop();
             lockScope.curtainOpacity = 1.0;
             lockScope.curtainVisible = true;
             unlockReleaseTimer.restart();
@@ -218,7 +243,9 @@ Scope {
                     anchors.fill: parent
                     source: Wallpaper.currentWallpaper ? ("file://" + Wallpaper.currentWallpaper) : ""
                     fillMode: Image.PreserveAspectCrop
-                    asynchronous: false
+                    asynchronous: true
+                    cache: true
+                    sourceSize: Qt.size(modelData ? modelData.width : 1920, modelData ? modelData.height : 1080)
                     smooth: implicitWidth >= 1280 && !Wallpaper.currentWallpaper.toLowerCase().endsWith(".gif")
                 }
 
@@ -308,12 +335,14 @@ Scope {
                 }
             }
 
-            // Wallpaper renders synchronously at full opacity from frame 0 (matches the pre-lock curtain 1:1)
+            // Wallpaper renders from shared image cache at full opacity (matches the pre-lock curtain 1:1)
             Image {
                 anchors.fill: parent
                 source: Wallpaper.currentWallpaper ? ("file://" + Wallpaper.currentWallpaper) : ""
                 fillMode: Image.PreserveAspectCrop
-                asynchronous: false
+                asynchronous: true
+                cache: true
+                sourceSize: Qt.size(lockSurface.screen ? lockSurface.screen.width : 1920, lockSurface.screen ? lockSurface.screen.height : 1080)
                 smooth: implicitWidth >= 1280 && !Wallpaper.currentWallpaper.toLowerCase().endsWith(".gif")
             }
 
@@ -465,6 +494,9 @@ Scope {
                                     anchors.fill: parent
                                     source: ShellState.resolvedUserAvatarPath ? ("file://" + ShellState.resolvedUserAvatarPath) : ""
                                     fillMode: Image.PreserveAspectCrop
+                                    asynchronous: true
+                                    cache: true
+                                    sourceSize: Qt.size(68, 68)
                                     visible: status === Image.Ready
                                     smooth: true
                                     mipmap: true
