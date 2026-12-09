@@ -198,9 +198,16 @@ PanelWindow {
         }
     }
 
+    Timer {
+        id: syncDebounceTimer
+        interval: 45
+        repeat: false
+        onTriggered: launcherWin.syncApps()
+    }
+
     onQueryChanged: {
         selectedIdx = 0;
-        syncApps();
+        syncDebounceTimer.restart();
     }
 
     function launchById(appId) {
@@ -418,24 +425,32 @@ PanelWindow {
 
                     add: Transition {
                         ParallelAnimation {
-                            NumberAnimation { property: "opacity"; from: 0.0; to: 1.0; duration: 150; easing.type: Easing.OutCubic }
-                            NumberAnimation { property: "scale"; from: 0.65; to: 1.0; duration: 220; easing.type: Easing.OutBack; easing.overshoot: 1.35 }
+                            NumberAnimation { property: "opacity"; from: 0.0; to: 1.0; duration: 130; easing.type: Easing.OutCubic }
+                            NumberAnimation { property: "scale"; from: 0.72; to: 1.0; duration: 180; easing.type: Easing.OutBack; easing.overshoot: 1.25 }
                         }
                     }
 
                     remove: Transition {
                         ParallelAnimation {
-                            NumberAnimation { property: "opacity"; to: 0.0; duration: 130; easing.type: Easing.InCubic }
-                            NumberAnimation { property: "scale"; to: 0.65; duration: 140; easing.type: Easing.InCubic }
+                            NumberAnimation { property: "opacity"; to: 0.0; duration: 90; easing.type: Easing.InCubic }
+                            NumberAnimation { property: "scale"; to: 0.72; duration: 90; easing.type: Easing.InCubic }
                         }
                     }
 
                     move: Transition {
-                        NumberAnimation { properties: "x,y"; duration: 190; easing.type: Easing.OutCubic }
+                        ParallelAnimation {
+                            NumberAnimation { properties: "x,y"; duration: 160; easing.type: Easing.OutCubic }
+                            NumberAnimation { property: "opacity"; to: 1.0; duration: 120; easing.type: Easing.OutCubic }
+                            NumberAnimation { property: "scale"; to: 1.0; duration: 120; easing.type: Easing.OutCubic }
+                        }
                     }
 
                     displaced: Transition {
-                        NumberAnimation { properties: "x,y"; duration: 190; easing.type: Easing.OutCubic }
+                        ParallelAnimation {
+                            NumberAnimation { properties: "x,y"; duration: 160; easing.type: Easing.OutCubic }
+                            NumberAnimation { property: "opacity"; to: 1.0; duration: 120; easing.type: Easing.OutCubic }
+                            NumberAnimation { property: "scale"; to: 1.0; duration: 120; easing.type: Easing.OutCubic }
+                        }
                     }
 
                     ScrollBar.vertical: ScrollBar {
