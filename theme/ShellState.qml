@@ -171,7 +171,7 @@ Singleton {
 
     // Configurable Control Center tiles & TopBar right-side icon bar (persisted)
     readonly property var allQsTileIds: ["wifi", "bluetooth", "mic", "theme", "dnd", "ppd", "screenshot", "nightlight", "widgets", "dock"]
-    property var qsTiles: ["wifi", "bluetooth", "mic", "theme", "dnd", "ppd", "screenshot", "nightlight"]
+    property var qsTiles: ["wifi", "bluetooth", "mic", "dnd", "ppd", "screenshot", "nightlight"]
 
     readonly property var allTopBarItemIds: ["media", "tray", "keyboard", "notifications", "status"]
     property var topBarItems: ["media", "tray", "keyboard", "notifications", "status"]
