@@ -23,7 +23,7 @@ ColumnLayout {
         id: searchAnimHoldTimer
         interval: 380
         repeat: false
-        onTriggered: if (!root.searching) root.searchAnimEnabled = false
+        onTriggered: root.searchAnimEnabled = false
     }
 
     function matchesSearch(haystack) {
@@ -425,7 +425,9 @@ ColumnLayout {
         }
         clip: opacity < 0.99 || height < (fullHeight - 1)
         Layout.fillWidth: true
+        Layout.minimumHeight: 0
         Layout.preferredHeight: shown ? fullHeight : 0
+        Layout.maximumHeight: shown ? fullHeight : Layout.preferredHeight
         Layout.bottomMargin: shown ? 10 : 0
         radius: Theme.radiusMedium
         color: Theme.alpha(Theme.surfaceContainerLow, 0.72)
