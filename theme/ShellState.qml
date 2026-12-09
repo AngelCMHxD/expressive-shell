@@ -35,6 +35,7 @@ Singleton {
     property bool desktopIconsAvoidWidgets: true
     property real desktopIconScale: 1.0
     property bool polkitEnabled: true
+    property bool autoApplyUpdates: false
     property bool isolateLaunchedApps: true
     property bool launcherSortByUsage: true
     property bool mediaVisualizer: true
@@ -599,6 +600,7 @@ Singleton {
                         root.desktopIconScale = data.desktopIconScale;
                     }
                     if (typeof data.polkitEnabled === "boolean") root.polkitEnabled = data.polkitEnabled;
+                    if (typeof data.autoApplyUpdates === "boolean") root.autoApplyUpdates = data.autoApplyUpdates;
                     if (typeof data.isolateLaunchedApps === "boolean") root.isolateLaunchedApps = data.isolateLaunchedApps;
                     if (typeof data.launcherSortByUsage === "boolean") root.launcherSortByUsage = data.launcherSortByUsage;
                     if (typeof data.mediaVisualizer === "boolean") root.mediaVisualizer = data.mediaVisualizer;
@@ -709,6 +711,7 @@ Singleton {
             desktopIconsAvoidWidgets: root.desktopIconsAvoidWidgets,
             desktopIconScale: root.desktopIconScale,
             polkitEnabled: root.polkitEnabled,
+            autoApplyUpdates: root.autoApplyUpdates,
             isolateLaunchedApps: root.isolateLaunchedApps,
             launcherSortByUsage: root.launcherSortByUsage,
             mediaVisualizer: root.mediaVisualizer,
@@ -1096,6 +1099,7 @@ Singleton {
         ]);
     }
     onPolkitEnabledChanged: scheduleSave()
+    onAutoApplyUpdatesChanged: scheduleSave()
     onIdleEnabledChanged: { scheduleSave(); idleSyncTimer.restart(); }
     onIdleLockSecChanged: { scheduleSave(); idleSyncTimer.restart(); }
     onIdleSleepSecChanged: { scheduleSave(); idleSyncTimer.restart(); }

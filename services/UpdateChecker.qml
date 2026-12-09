@@ -2,6 +2,7 @@ pragma Singleton
 import QtQuick
 import Quickshell
 import Quickshell.Io
+import "../theme"
 
 Singleton {
     id: root
@@ -173,7 +174,11 @@ Singleton {
 
                     if (behind > 0 && root.latestSha !== root._lastNotifiedSha) {
                         root._lastNotifiedSha = root.latestSha;
-                        root._sendUpdateNotification(behind, root.latestSubject);
+                        if (ShellState.autoApplyUpdates) {
+                            root.applyUpdate();
+                        } else {
+                            root._sendUpdateNotification(behind, root.latestSubject);
+                        }
                     }
                 } catch (e) {}
             }
