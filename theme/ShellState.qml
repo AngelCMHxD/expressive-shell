@@ -17,6 +17,7 @@ Singleton {
     property int batteryWarnThreshold: 20
     property int batteryCriticalThreshold: 10
     property string dockMode: "always"            // "always" | "popup" | "off"
+    property bool dockWindowPreviews: true
     property bool desktopWidgetsVisible: true
     property bool desktopIconsVisible: true
     property bool desktopIconsSnapGrid: true
@@ -570,6 +571,7 @@ Singleton {
                     if (data.dockMode === "always" || data.dockMode === "popup" || data.dockMode === "off") {
                         root.dockMode = data.dockMode;
                     }
+                    if (typeof data.dockWindowPreviews === "boolean") root.dockWindowPreviews = data.dockWindowPreviews;
                     if (typeof data.desktopWidgetsVisible === "boolean") root.desktopWidgetsVisible = data.desktopWidgetsVisible;
                     if (typeof data.desktopIconsVisible === "boolean") root.desktopIconsVisible = data.desktopIconsVisible;
                     if (typeof data.desktopIconsSnapGrid === "boolean") root.desktopIconsSnapGrid = data.desktopIconsSnapGrid;
@@ -679,6 +681,7 @@ Singleton {
             batteryWarnThreshold: root.batteryWarnThreshold,
             batteryCriticalThreshold: root.batteryCriticalThreshold,
             dockMode: root.dockMode,
+            dockWindowPreviews: root.dockWindowPreviews,
             desktopWidgetsVisible: root.desktopWidgetsVisible,
             desktopIconsVisible: root.desktopIconsVisible,
             desktopIconsSnapGrid: root.desktopIconsSnapGrid,
@@ -748,6 +751,7 @@ Singleton {
     onBatteryWarnThresholdChanged: scheduleSave()
     onBatteryCriticalThresholdChanged: scheduleSave()
     onDockModeChanged: scheduleSave()
+    onDockWindowPreviewsChanged: scheduleSave()
     Process {
         id: depCheckProc
         command: [

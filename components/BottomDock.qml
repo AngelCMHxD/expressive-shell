@@ -84,22 +84,238 @@ PanelWindow {
 
     Connections {
         target: Umbriel
-        function onWindowsChanged() { dock.syncUnpinnedApps(); }
+        function onWindowsChanged() {
+            dock.syncUnpinnedApps();
+            let changed = false;
+            const map = Object.assign({}, dock.lastCycledWindowByApp);
+            for (const w of Umbriel.windows) {
+                if (w.active && w.app_id && !w.scratchpad && map[w.app_id] !== w.id) {
+                    map[w.app_id] = w.id;
+                    changed = true;
+                }
+            }
+            if (changed) dock.lastCycledWindowByApp = map;
+        }
     }
 
     Component.onCompleted: syncUnpinnedApps()
 
     function isAppRunning(appId) {
-        return Umbriel.windows.some(w => w.app_id === appId);
+        return Umbriel.windows.some(w => w.app_id === appId && !w.scratchpad);
     }
 
     function isAppFocused(appId) {
-        return Umbriel.windows.some(w => w.app_id === appId && w.active);
+        return Umbriel.windows.some(w => w.app_id === appId && !w.scratchpad && w.active);
+    }
+
+    function appWindows(appId) {
+        if (!appId) return [];
+        return Umbriel.windows
+            .filter(w => w.app_id === appId && !w.scratchpad)
+            .sort((a, b) => {
+                const na = Number(a.id);
+                const nb = Number(b.id);
+                if (!isNaN(na) && !isNaN(nb)) return na - nb;
+                return String(a.id).localeCompare(String(b.id));
+            });
+    }
+
+    function appWindowCount(appId) {
+        return appWindows(appId).length;
     }
 
     function firstWindowId(appId) {
-        const w = Umbriel.windows.find(win => win.app_id === appId);
+        const w = Umbriel.windows.find(win => win.app_id === appId && !win.scratchpad);
         return w ? w.id : "";
+    }
+
+    property var lastCycledWindowByApp: ({})
+
+    function activeWindowDotIndex(appId) {
+        const wins = appWindows(appId);
+        if (wins.length === 0) return -1;
+        let idx = wins.findIndex(w => w.active);
+        if (idx < 0 && lastCycledWindowByApp[appId] !== undefined) {
+            idx = wins.findIndex(w => String(w.id) === String(lastCycledWindowByApp[appId]));
+        }
+        if (idx < 0) return 0;
+        return Math.min(2, idx);
+    }
+
+    function cycleAppWindow(appId) {
+        const wins = appWindows(appId);
+        if (wins.length === 0) return false;
+        let curIdx = wins.findIndex(w => w.active);
+        if (curIdx < 0 && lastCycledWindowByApp[appId] !== undefined) {
+            curIdx = wins.findIndex(w => String(w.id) === String(lastCycledWindowByApp[appId]));
+        }
+        const nextIdx = curIdx >= 0 ? (curIdx + 1) % wins.length : 0;
+        const targetId = wins[nextIdx].id;
+        const map = Object.assign({}, lastCycledWindowByApp);
+        map[appId] = targetId;
+        lastCycledWindowByApp = map;
+        Umbriel.focusWindow(targetId);
+        return true;
+    }
+
+    function matchToplevel(win, indexInApp, toplevels) {
+        if (!win) return null;
+        const list = toplevels || (ToplevelManager && ToplevelManager.toplevels ? ToplevelManager.toplevels.values : []);
+        if (!list || list.length === 0) return null;
+        const appIdLow = String(win.app_id || "").toLowerCase();
+        const titleStr = String(win.title || "");
+        const byApp = [];
+        let byTitleFallback = null;
+        for (let i = 0; i < list.length; i++) {
+            const tl = list[i];
+            if (!tl) continue;
+            const tlApp = String(tl.appId || "").toLowerCase();
+            const tlTitle = String(tl.title || "");
+            if (tlApp === appIdLow || (appIdLow && tlApp && (tlApp.indexOf(appIdLow) !== -1 || appIdLow.indexOf(tlApp) !== -1))) {
+                byApp.push(tl);
+                if (titleStr && tlTitle === titleStr) return tl;
+            } else if (titleStr && tlTitle === titleStr && !byTitleFallback) {
+                byTitleFallback = tl;
+            }
+        }
+        if (indexInApp >= 0 && indexInApp < byApp.length) return byApp[indexInApp];
+        if (byApp.length > 0) return byApp[0];
+        return byTitleFallback;
+    }
+
+    // Windows-style hover preview state
+    property string previewAppId: ""
+    property real previewAnchorX: 0
+    property bool previewOpen: false
+    property bool previewWindowVisible: false
+    property bool previewSlideEnabled: false
+    property bool previewIconHovered: false
+    property bool previewPopupHovered: false
+    property string pendingPreviewAppId: ""
+    property real pendingPreviewX: 0
+
+    readonly property var previewWindows: previewWindowVisible ? appWindows(previewAppId) : []
+
+    onPreviewOpenChanged: {
+        if (previewOpen && ShellState.dockWindowPreviews) {
+            previewHideTimer.stop();
+            if (!previewWindowVisible) {
+                previewSlideEnabled = false;
+                previewWindowVisible = true;
+                previewSlideEnableTimer.restart();
+            }
+        } else {
+            previewSlideEnableTimer.stop();
+            previewHideTimer.restart();
+        }
+    }
+
+    onRevealedChanged: {
+        if (!revealed) {
+            closePreviewNow();
+        }
+    }
+
+    onPreviewWindowsChanged: {
+        if (previewOpen && previewWindows.length === 0) {
+            closePreviewNow();
+        }
+    }
+
+    function schedulePreview(appId, item) {
+        if (!ShellState.dockWindowPreviews || !isAppRunning(appId)) {
+            previewIconHovered = false;
+            if (previewOpen) previewCloseTimer.restart();
+            return;
+        }
+        const pt = item.mapToItem(null, item.width / 2, 0);
+        previewIconHovered = true;
+        previewCloseTimer.stop();
+        if (previewOpen) {
+            // Already open: glide smoothly to the new app like Windows taskbar
+            previewAppId = appId;
+            previewAnchorX = pt.x;
+        } else {
+            pendingPreviewAppId = appId;
+            pendingPreviewX = pt.x;
+            previewOpenTimer.restart();
+        }
+    }
+
+    function togglePreviewFor(appId, item) {
+        if (!ShellState.dockWindowPreviews) return;
+        if (previewOpen && previewAppId === appId) {
+            closePreviewNow();
+            return;
+        }
+        const pt = item.mapToItem(null, item.width / 2, 0);
+        previewOpenTimer.stop();
+        previewCloseTimer.stop();
+        previewAppId = appId;
+        previewAnchorX = pt.x;
+        previewOpen = true;
+    }
+
+    function leavePreviewIcon() {
+        previewIconHovered = false;
+        previewOpenTimer.stop();
+        if (previewOpen && !previewPopupHovered) {
+            previewCloseTimer.restart();
+        }
+    }
+
+    function closePreviewNow() {
+        previewOpenTimer.stop();
+        previewCloseTimer.stop();
+        previewSlideEnableTimer.stop();
+        previewHideTimer.stop();
+        previewOpen = false;
+        previewWindowVisible = false;
+        previewSlideEnabled = false;
+        previewIconHovered = false;
+        previewPopupHovered = false;
+        previewAppId = "";
+        pendingPreviewAppId = "";
+    }
+
+    Timer {
+        id: previewOpenTimer
+        interval: 200
+        onTriggered: {
+            if (ShellState.dockWindowPreviews && dock.previewIconHovered && dock.isAppRunning(dock.pendingPreviewAppId)) {
+                dock.previewAppId = dock.pendingPreviewAppId;
+                dock.previewAnchorX = dock.pendingPreviewX;
+                dock.previewOpen = true;
+            }
+        }
+    }
+
+    Timer {
+        id: previewCloseTimer
+        interval: 220
+        onTriggered: {
+            if (!dock.previewIconHovered && !dock.previewPopupHovered) {
+                dock.previewOpen = false;
+            }
+        }
+    }
+
+    Timer {
+        id: previewSlideEnableTimer
+        interval: 30
+        onTriggered: dock.previewSlideEnabled = true
+    }
+
+    Timer {
+        id: previewHideTimer
+        interval: 180
+        onTriggered: {
+            if (!dock.previewOpen) {
+                dock.previewWindowVisible = false;
+                dock.previewSlideEnabled = false;
+                dock.previewAppId = "";
+            }
+        }
     }
 
     // Thin bottom-edge hover zone when hidden in pop-up mode
@@ -128,7 +344,7 @@ PanelWindow {
         HoverHandler { id: zoneHover }
     }
 
-    readonly property bool pointerInside: triggerHover.hovered || zoneHover.hovered || surfaceHover.hovered
+    readonly property bool pointerInside: triggerHover.hovered || zoneHover.hovered || surfaceHover.hovered || previewPopupHovered
 
     onPointerInsideChanged: {
         if (pointerInside) {
@@ -266,7 +482,9 @@ PanelWindow {
                 delegate: Item {
                     id: pinnedItem
                     required property string modelData
-                    readonly property bool running: dock.isAppRunning(modelData)
+                    readonly property int winCount: dock.appWindowCount(modelData)
+                    readonly property int activeDot: dock.activeWindowDotIndex(modelData)
+                    readonly property bool running: winCount > 0
                     readonly property bool focused: dock.isAppFocused(modelData)
 
                     Layout.preferredWidth: 40
@@ -301,20 +519,58 @@ PanelWindow {
                             mipmap: true
                             source: Umbriel.iconForAppId(pinnedItem.modelData)
                         }
+                        // Multi-window count badge (top-right) when > 1 window is open
+                        Rectangle {
+                            visible: pinnedItem.winCount > 1
+                            anchors.top: parent.top
+                            anchors.right: parent.right
+                            anchors.topMargin: -3
+                            anchors.rightMargin: -4
+                            height: 15
+                            width: Math.max(15, pinnedBadgeTxt.implicitWidth + 7)
+                            radius: 7.5
+                            color: pinnedItem.focused ? Theme.primary : Theme.surfaceContainerHighest
+                            border.width: 1
+                            border.color: Theme.glassBorder
+
+                            Text {
+                                id: pinnedBadgeTxt
+                                anchors.centerIn: parent
+                                text: pinnedItem.winCount > 9 ? "9+" : String(pinnedItem.winCount)
+                                color: pinnedItem.focused ? Theme.fgPrimary : Theme.fgSurface
+                                font.family: Theme.fontSans
+                                font.pixelSize: 9
+                                font.weight: Font.Bold
+                            }
+                        }
                     }
 
-                    // Active / running indicator pill
-                    Rectangle {
+                    // Active / running / multi-window indicator pills
+                    Row {
                         anchors.horizontalCenter: parent.horizontalCenter
                         anchors.bottom: parent.bottom
                         anchors.bottomMargin: 1
-                        height: 3
-                        width: pinnedItem.focused ? 16 : (pinnedItem.running ? 6 : 0)
-                        radius: 2
-                        color: pinnedItem.focused ? Theme.primary : Theme.fgSurfaceVariant
+                        spacing: 2
 
-                        Behavior on width {
-                            SpringAnimation { spring: Motion.morphSpring; damping: Motion.morphDamping }
+                        Repeater {
+                            model: Math.min(3, pinnedItem.winCount)
+                            delegate: Rectangle {
+                                required property int index
+                                readonly property bool isDotActive: index === pinnedItem.activeDot
+                                height: 3
+                                width: pinnedItem.winCount > 1
+                                    ? (isDotActive ? (pinnedItem.focused ? 12 : 8) : 4)
+                                    : (pinnedItem.focused ? 16 : 6)
+                                radius: 2
+                                color: pinnedItem.winCount > 1
+                                    ? (isDotActive ? (pinnedItem.focused ? Theme.primary : Theme.alpha(Theme.primary, 0.72)) : Theme.fgSurfaceVariant)
+                                    : (pinnedItem.focused ? Theme.primary : Theme.fgSurfaceVariant)
+
+                                Behavior on width {
+                                    SpringAnimation { spring: Motion.morphSpring; damping: Motion.morphDamping }
+                                }
+                                Behavior on color { ColorAnimation { duration: Motion.fast } }
+                            }
                         }
                     }
 
@@ -324,11 +580,17 @@ PanelWindow {
                         hoverEnabled: true
                         cursorShape: Qt.PointingHandCursor
                         acceptedButtons: Qt.LeftButton | Qt.RightButton
+                        onEntered: dock.schedulePreview(pinnedItem.modelData, pinnedItem)
+                        onExited: dock.leavePreviewIcon()
                         onClicked: mouse => {
                             if (mouse.button === Qt.RightButton) {
+                                dock.closePreviewNow();
                                 const pt = pinnedItem.mapToItem(null, pinnedItem.width / 2, 0);
                                 ShellState.openAppMenu(pinnedItem.modelData, pinnedItem.modelData, pt.x, pt.y, true);
+                            } else if (pinnedItem.winCount > 1) {
+                                dock.cycleAppWindow(pinnedItem.modelData);
                             } else {
+                                dock.closePreviewNow();
                                 Umbriel.launchAppId(pinnedItem.modelData);
                             }
                         }
@@ -351,6 +613,8 @@ PanelWindow {
                 delegate: Item {
                     id: runItem
                     required property string modelData
+                    readonly property int winCount: dock.appWindowCount(modelData)
+                    readonly property int activeDot: dock.activeWindowDotIndex(modelData)
                     readonly property bool focused: dock.isAppFocused(modelData)
 
                     Layout.preferredWidth: 40
@@ -384,21 +648,59 @@ PanelWindow {
                             mipmap: true
                             source: Umbriel.iconForAppId(runItem.modelData)
                         }
+                        // Multi-window count badge (top-right) when > 1 window is open
+                        Rectangle {
+                            visible: runItem.winCount > 1
+                            anchors.top: parent.top
+                            anchors.right: parent.right
+                            anchors.topMargin: -3
+                            anchors.rightMargin: -4
+                            height: 15
+                            width: Math.max(15, runBadgeTxt.implicitWidth + 7)
+                            radius: 7.5
+                            color: runItem.focused ? Theme.primary : Theme.surfaceContainerHighest
+                            border.width: 1
+                            border.color: Theme.glassBorder
+
+                            Text {
+                                id: runBadgeTxt
+                                anchors.centerIn: parent
+                                text: runItem.winCount > 9 ? "9+" : String(runItem.winCount)
+                                color: runItem.focused ? Theme.fgPrimary : Theme.fgSurface
+                                font.family: Theme.fontSans
+                                font.pixelSize: 9
+                                font.weight: Font.Bold
+                            }
+                        }
                     }
 
-                    Rectangle {
+                    // Active / running / multi-window indicator pills
+                    Row {
                         anchors.horizontalCenter: parent.horizontalCenter
                         anchors.bottom: parent.bottom
                         anchors.bottomMargin: 1
-                        height: 3
-                        width: runItem.focused ? 16 : 6
-                        radius: 2
-                        color: runItem.focused ? Theme.primary : Theme.fgSurfaceVariant
+                        spacing: 2
 
-                        Behavior on width {
-                            SpringAnimation { spring: Motion.morphSpring; damping: Motion.morphDamping }
+                        Repeater {
+                            model: Math.min(3, Math.max(1, runItem.winCount))
+                            delegate: Rectangle {
+                                required property int index
+                                readonly property bool isDotActive: index === runItem.activeDot
+                                height: 3
+                                width: runItem.winCount > 1
+                                    ? (isDotActive ? (runItem.focused ? 12 : 8) : 4)
+                                    : (runItem.focused ? 16 : 6)
+                                radius: 2
+                                color: runItem.winCount > 1
+                                    ? (isDotActive ? (runItem.focused ? Theme.primary : Theme.alpha(Theme.primary, 0.72)) : Theme.fgSurfaceVariant)
+                                    : (runItem.focused ? Theme.primary : Theme.fgSurfaceVariant)
+
+                                Behavior on width {
+                                    SpringAnimation { spring: Motion.morphSpring; damping: Motion.morphDamping }
+                                }
+                                Behavior on color { ColorAnimation { duration: Motion.fast } }
+                            }
                         }
-                        Behavior on color { ColorAnimation { duration: Motion.fast } }
                     }
 
                     MouseArea {
@@ -407,13 +709,219 @@ PanelWindow {
                         hoverEnabled: true
                         cursorShape: Qt.PointingHandCursor
                         acceptedButtons: Qt.LeftButton | Qt.RightButton
+                        onEntered: dock.schedulePreview(runItem.modelData, runItem)
+                        onExited: dock.leavePreviewIcon()
                         onClicked: mouse => {
                             if (mouse.button === Qt.RightButton) {
+                                dock.closePreviewNow();
                                 const pt = runItem.mapToItem(null, runItem.width / 2, 0);
                                 ShellState.openAppMenu(runItem.modelData, runItem.modelData, pt.x, pt.y, true);
+                            } else if (runItem.winCount > 1) {
+                                dock.cycleAppWindow(runItem.modelData);
                             } else {
+                                dock.closePreviewNow();
                                 const wid = dock.firstWindowId(runItem.modelData);
                                 if (wid) Umbriel.focusWindow(wid);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // =========================================================================
+    // WINDOWS-STYLE WINDOW PREVIEW POPUP (with smooth glide & card animations)
+    // =========================================================================
+    PopupWindow {
+        id: previewPopup
+        visible: ShellState.dockWindowPreviews && dock.previewWindowVisible && dock.previewWindows.length > 0 && dock.revealed
+        color: "transparent"
+
+        anchor.window: dock
+        anchor.rect.x: 0
+        anchor.rect.y: -implicitHeight - (dock.isPopupMode ? 2 : 6)
+        anchor.rect.width: 1
+        anchor.rect.height: 1
+
+        implicitWidth: dock.width
+        implicitHeight: 186
+
+        Region {
+            id: previewMask
+            item: previewContainer
+        }
+        mask: previewMask
+
+        Rectangle {
+            id: previewContainer
+            readonly property real targetW: Math.min(dock.width - 24, previewRow.implicitWidth + 20)
+            readonly property real targetX: Math.max(10, Math.min(dock.width - targetW - 10, Math.round(dock.previewAnchorX - targetW / 2)))
+
+            x: targetX
+            y: parent.height - height - 6
+            width: targetW
+            height: previewRow.implicitHeight + 20
+            radius: 18
+            color: Theme.glassSurfaceHigh
+            border.width: 1
+            border.color: Theme.glassBorder
+            clip: true
+
+            // Smooth horizontal glide & width morph when switching between apps
+            Behavior on x {
+                enabled: dock.previewSlideEnabled
+                SpringAnimation { spring: Motion.morphSpring; damping: Motion.morphDamping; epsilon: 0.5 }
+            }
+            Behavior on width {
+                enabled: dock.previewSlideEnabled
+                SpringAnimation { spring: Motion.morphSpring; damping: Motion.morphDamping; epsilon: 0.5 }
+            }
+
+            // Smooth open/close spring animation
+            transformOrigin: Item.Bottom
+            opacity: dock.previewOpen ? 1.0 : 0.0
+            scale: dock.previewOpen ? 1.0 : 0.90
+            transform: Translate {
+                y: dock.previewOpen ? 0 : 12
+                Behavior on y {
+                    SpringAnimation { spring: Motion.spatialSpring; damping: Motion.spatialDamping }
+                }
+            }
+            Behavior on opacity { NumberAnimation { duration: 150; easing.type: Easing.OutCubic } }
+            Behavior on scale {
+                SpringAnimation { spring: Motion.spatialSpring; damping: Motion.spatialDamping }
+            }
+
+            HoverHandler {
+                onHoveredChanged: {
+                    dock.previewPopupHovered = hovered;
+                    if (hovered) {
+                        dock.previewCloseTimer.stop();
+                    } else if (!dock.previewIconHovered) {
+                        dock.previewCloseTimer.restart();
+                    }
+                }
+            }
+
+            Row {
+                id: previewRow
+                anchors.centerIn: parent
+                spacing: 10
+
+                Repeater {
+                    model: dock.previewWindows
+
+                    delegate: Rectangle {
+                        id: previewCard
+                        required property var modelData
+                        required property int index
+
+                        readonly property var matchedToplevel: previewPopup.visible
+                            ? dock.matchToplevel(modelData, index, ToplevelManager.toplevels ? ToplevelManager.toplevels.values : [])
+                            : null
+                        readonly property bool isActive: Boolean(modelData && modelData.active)
+
+                        width: 212
+                        height: 146
+                        radius: 14
+                        color: cardMouse.containsMouse
+                            ? Theme.surfaceContainerHighest
+                            : (isActive ? Theme.alpha(Theme.primaryContainer, 0.35) : Theme.surfaceContainer)
+                        border.width: isActive ? 2 : 1
+                        border.color: isActive
+                            ? Theme.primary
+                            : (cardMouse.containsMouse ? Theme.alpha(Theme.primary, 0.70) : Theme.glassBorder)
+
+                        scale: cardMouse.pressed ? 0.96 : (cardMouse.containsMouse ? 1.03 : 1.0)
+                        transform: Translate {
+                            y: cardMouse.containsMouse ? -3 : 0
+                            Behavior on y {
+                                SpringAnimation { spring: Motion.spatialSpring; damping: Motion.spatialDamping }
+                            }
+                        }
+                        Behavior on scale {
+                            SpringAnimation { spring: Motion.spatialSpring; damping: Motion.spatialDamping }
+                        }
+                        Behavior on color { ColorAnimation { duration: Motion.fast } }
+                        Behavior on border.color { ColorAnimation { duration: Motion.fast } }
+
+                        ColumnLayout {
+                            anchors.fill: parent
+                            anchors.margins: 8
+                            spacing: 6
+
+                            // Card Header: App icon + Window title
+                            RowLayout {
+                                Layout.fillWidth: true
+                                spacing: 6
+
+                                Image {
+                                    Layout.preferredWidth: 14
+                                    Layout.preferredHeight: 14
+                                    sourceSize.width: 28
+                                    sourceSize.height: 28
+                                    smooth: true
+                                    source: Umbriel.iconForAppId(previewCard.modelData ? previewCard.modelData.app_id : "")
+                                }
+
+                                Text {
+                                    Layout.fillWidth: true
+                                    text: (previewCard.modelData && previewCard.modelData.title)
+                                        ? previewCard.modelData.title
+                                        : (previewCard.modelData ? previewCard.modelData.app_id : "")
+                                    color: Theme.fgSurface
+                                    font.family: Theme.fontSans
+                                    font.pixelSize: 11
+                                    font.weight: previewCard.isActive ? Font.DemiBold : Font.Medium
+                                    elide: Text.ElideRight
+                                }
+                            }
+
+                            // Live Screencopy Preview (with graceful icon fallback)
+                            Rectangle {
+                                Layout.fillWidth: true
+                                Layout.fillHeight: true
+                                radius: 9
+                                clip: true
+                                color: Theme.alpha(Theme.surfaceContainerLowest, 0.85)
+                                border.width: 1
+                                border.color: Theme.alpha(Theme.glassBorder, 0.6)
+
+                                Image {
+                                    anchors.centerIn: parent
+                                    width: 34
+                                    height: 34
+                                    sourceSize.width: 68
+                                    sourceSize.height: 68
+                                    opacity: 0.7
+                                    smooth: true
+                                    source: Umbriel.iconForAppId(previewCard.modelData ? previewCard.modelData.app_id : "")
+                                }
+
+                                Loader {
+                                    anchors.fill: parent
+                                    active: previewPopup.visible && previewCard.matchedToplevel !== null
+                                    sourceComponent: ScreencopyView {
+                                        anchors.fill: parent
+                                        captureSource: previewCard.matchedToplevel
+                                        live: true
+                                        paintCursor: false
+                                    }
+                                }
+                            }
+                        }
+
+                        MouseArea {
+                            id: cardMouse
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: {
+                                if (previewCard.modelData && previewCard.modelData.id !== undefined) {
+                                    Umbriel.focusWindow(previewCard.modelData.id);
+                                }
+                                dock.closePreviewNow();
                             }
                         }
                     }
