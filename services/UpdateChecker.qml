@@ -48,9 +48,13 @@ Singleton {
             "sh", "-c",
             "if git -C \"$1\" pull --ff-only; then " +
             "  notify-send -a 'Expressive Shell' -i system-software-update 'Expressive Shell updated' 'Restarting shell...'; " +
-            "  sleep 0.3; " +
-            "  pkill -x quickshell 2>/dev/null || true; " +
             "  sleep 0.25; " +
+            "  pkill -x qs 2>/dev/null || true; " +
+            "  pkill -x quickshell 2>/dev/null || true; " +
+            "  for _ in 1 2 3 4 5 6 7 8 9 10; do " +
+            "    pgrep -x qs >/dev/null 2>&1 || pgrep -x quickshell >/dev/null 2>&1 || break; " +
+            "    sleep 0.1; " +
+            "  done; " +
             "  exec qs; " +
             "else " +
             "  notify-send -a 'Expressive Shell' -i dialog-warning 'Expressive Shell update failed' 'Could not fast-forward ~/.config/quickshell (check local changes).'; " +
