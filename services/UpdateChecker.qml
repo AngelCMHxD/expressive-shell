@@ -73,6 +73,14 @@ Singleton {
         }
     }
 
+    // Wait 3s after webhook push so GitHub's HTTPS mirror has the new commit ready
+    Timer {
+        id: sseFetchDelayTimer
+        interval: 3000
+        repeat: false
+        onTriggered: root.requestCheck(false)
+    }
+
     // Reconnect SSE stream after network drops or suspend/resume
     Timer {
         id: sseReconnectTimer
@@ -90,6 +98,7 @@ Singleton {
         command: [
             "curl", "-sN", "--no-buffer",
             "--connect-timeout", "15",
+            "--speed-limit", "1", "--speed-time", "90",
             "https://ntfy.sh/" + root.ntfyTopic + "/sse"
         ]
         stdout: SplitParser {
@@ -100,7 +109,7 @@ Singleton {
                 try {
                     const ev = JSON.parse(payload);
                     if (ev.event === "message") {
-                        root.requestCheck(false);
+                        sseFetchDelayTimer.restart();
                     }
                 } catch (e) {}
             }
