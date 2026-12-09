@@ -307,46 +307,25 @@ PanelWindow {
 
                         Item { Layout.fillHeight: true }
 
-                        // Bottom sidebar utilities
-                        RowLayout {
+                        // Bottom sidebar utility
+                        Rectangle {
                             Layout.fillWidth: true
-                            spacing: 6
-
-                            Rectangle {
-                                Layout.fillWidth: true
-                                height: 32
-                                radius: 12
-                                color: reloadM.containsMouse ? Theme.surfaceContainerHighest : Theme.surfaceContainerHigh
-                                Behavior on color { ColorAnimation { duration: Motion.fast } }
-                                Row {
-                                    anchors.centerIn: parent
-                                    spacing: 6
-                                    Text { text: "󰑐"; color: Theme.fgSurface; font.family: Theme.fontMono; font.pixelSize: 13 }
-                                    Text { text: "Reload"; color: Theme.fgSurface; font.family: Theme.fontSans; font.pixelSize: 11; font.weight: Font.Medium }
-                                }
-                                MouseArea {
-                                    id: reloadM
-                                    anchors.fill: parent
-                                    hoverEnabled: true
-                                    cursorShape: Qt.PointingHandCursor
-                                    onClicked: umbSettings.reload()
-                                }
+                            Layout.preferredHeight: 32
+                            radius: 12
+                            color: rawM.containsMouse ? Theme.surfaceContainerHighest : Theme.surfaceContainerHigh
+                            Behavior on color { ColorAnimation { duration: Motion.fast } }
+                            Row {
+                                anchors.centerIn: parent
+                                spacing: 6
+                                Text { text: "󰈔"; color: Theme.fgSurface; font.family: Theme.fontMono; font.pixelSize: 13 }
+                                Text { text: "Open config"; color: Theme.fgSurface; font.family: Theme.fontSans; font.pixelSize: 11; font.weight: Font.Medium }
                             }
-
-                            Rectangle {
-                                width: 32
-                                height: 32
-                                radius: 12
-                                color: rawM.containsMouse ? Theme.surfaceContainerHighest : Theme.surfaceContainerHigh
-                                Behavior on color { ColorAnimation { duration: Motion.fast } }
-                                Text { anchors.centerIn: parent; text: "󰈔"; color: Theme.fgSurfaceVariant; font.family: Theme.fontMono; font.pixelSize: 14 }
-                                MouseArea {
-                                    id: rawM
-                                    anchors.fill: parent
-                                    hoverEnabled: true
-                                    cursorShape: Qt.PointingHandCursor
-                                    onClicked: ShellState.execApp(["xdg-open", ShellState.homeDir + "/.config/umbriel/config.toml"])
-                                }
+                            MouseArea {
+                                id: rawM
+                                anchors.fill: parent
+                                hoverEnabled: true
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: ShellState.execApp(["xdg-open", ShellState.homeDir + "/.config/umbriel/config.toml"])
                             }
                         }
                     }
