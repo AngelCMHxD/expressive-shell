@@ -1215,6 +1215,32 @@ PanelWindow {
 
                 Item { Layout.fillWidth: true }
 
+                // Restart shell pill (Shell settings header)
+                Rectangle {
+                    visible: qsWin.activePage === "settings"
+                    Layout.preferredWidth: restartShellRow.implicitWidth + 22
+                    Layout.preferredHeight: 32
+                    radius: 16
+                    color: restartShellM.containsMouse ? Theme.surfaceContainerHighest : Theme.surfaceContainerHigh
+                    Behavior on color { ColorAnimation { duration: Motion.fast } }
+
+                    Row {
+                        id: restartShellRow
+                        anchors.centerIn: parent
+                        spacing: 5
+                        Text { text: "󰑐"; color: Theme.fgSurface; font.family: Theme.fontMono; font.pixelSize: 13 }
+                        Text { text: "Restart"; color: Theme.fgSurface; font.family: Theme.fontSans; font.pixelSize: 11; font.weight: Font.Medium }
+                    }
+
+                    MouseArea {
+                        id: restartShellM
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: ShellState.requestRestart()
+                    }
+                }
+
                 // Refresh / Scan button
                 Rectangle {
                     visible: qsWin.activePage !== "settings" && qsWin.activePage !== "wallpaper_settings" && qsWin.activePage !== "customize" && qsWin.activePage !== "sysmon"

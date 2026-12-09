@@ -35,6 +35,13 @@ ShellRoot {
         onTriggered: root.restartShell()
     }
 
+    Connections {
+        target: ShellState
+        function onRestartRequested() {
+            root.restartShell();
+        }
+    }
+
     FileView {
         id: qt6ctWatch
         path: Quickshell.env("HOME") + "/.config/qt6ct/qt6ct.conf"
