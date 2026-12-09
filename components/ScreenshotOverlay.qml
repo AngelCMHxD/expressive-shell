@@ -315,7 +315,6 @@ PanelWindow {
         Keys.onPressed: event => {
             if (event.key === Qt.Key_Shift) {
                 dragLayer.shiftHeld = true;
-                dragLayer.updateSelection();
             } else if (event.key === Qt.Key_Control) {
                 dragLayer.ctrlHeld = true;
                 dragLayer.updateSelection();
@@ -337,7 +336,6 @@ PanelWindow {
         Keys.onReleased: event => {
             if (event.key === Qt.Key_Shift) {
                 dragLayer.shiftHeld = false;
-                dragLayer.updateSelection();
             } else if (event.key === Qt.Key_Control) {
                 dragLayer.ctrlHeld = false;
                 dragLayer.updateSelection();
@@ -517,29 +515,13 @@ PanelWindow {
             property real moveOffY: 0
 
             function updateSelection() {
-                if (!pressed || moving || shotWin.activeTool !== "select") return;
+                if (!pressed || moving || shiftHeld || shotWin.activeTool !== "select") return;
                 const cx = Math.max(0, Math.min(rootItem.width, lastMouseX));
                 const cy = Math.max(0, Math.min(rootItem.height, lastMouseY));
                 const dx = cx - startX;
                 const dy = cy - startY;
 
-                if (shiftHeld) {
-                    let halfW = Math.abs(dx);
-                    let halfH = Math.abs(dy);
-                    if (ctrlHeld) {
-                        const maxHalf = Math.min(startX, rootItem.width - startX, startY, rootItem.height - startY);
-                        const half = Math.min(Math.max(halfW, halfH), maxHalf);
-                        halfW = half;
-                        halfH = half;
-                    } else {
-                        halfW = Math.min(halfW, startX, rootItem.width - startX);
-                        halfH = Math.min(halfH, startY, rootItem.height - startY);
-                    }
-                    shotWin.selX = startX - halfW;
-                    shotWin.selY = startY - halfH;
-                    shotWin.selW = halfW * 2;
-                    shotWin.selH = halfH * 2;
-                } else if (ctrlHeld) {
+                if (ctrlHeld) {
                     const sx = dx >= 0 ? 1 : -1;
                     const sy = dy >= 0 ? 1 : -1;
                     const maxW = sx > 0 ? (rootItem.width - startX) : startX;
@@ -643,11 +625,22 @@ PanelWindow {
                         shotWin.selX = Math.max(0, Math.min(rootItem.width - shotWin.selW, mouse.x - moveOffX));
                         shotWin.selY = Math.max(0, Math.min(rootItem.height - shotWin.selH, mouse.y - moveOffY));
                     } else {
+                        const stepX = mouse.x - lastMouseX;
+                        const stepY = mouse.y - lastMouseY;
                         lastMouseX = mouse.x;
                         lastMouseY = mouse.y;
                         shiftHeld = !!(mouse.modifiers & Qt.ShiftModifier);
                         ctrlHeld = !!(mouse.modifiers & Qt.ControlModifier);
-                        updateSelection();
+                        if (shiftHeld) {
+                            const newSelX = Math.max(0, Math.min(rootItem.width - shotWin.selW, shotWin.selX + stepX));
+                            const newSelY = Math.max(0, Math.min(rootItem.height - shotWin.selH, shotWin.selY + stepY));
+                            startX += (newSelX - shotWin.selX);
+                            startY += (newSelY - shotWin.selY);
+                            shotWin.selX = newSelX;
+                            shotWin.selY = newSelY;
+                        } else {
+                            updateSelection();
+                        }
                     }
                 } else if (shotWin.activeTool === "eraser") {
                     shotWin.eraseAt(mouse.x, mouse.y);
