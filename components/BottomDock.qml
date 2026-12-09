@@ -16,7 +16,8 @@ PanelWindow {
     readonly property bool isPopupMode: ShellState.dockMode === "popup"
     readonly property bool isOff: ShellState.dockMode === "off"
     property bool hovered: false
-    readonly property bool revealed: ShellState.ready && !isOff && (!isPopupMode || (hovered && !isFullscreen) || ShellState.activeOverlay === "launcher" || ShellState.activeOverlay === "wallpapers" || ShellState.activeOverlay === "session" || (ShellState.appMenuOpen && ShellState.appMenuFromBottom)) && (!isFullscreen || ShellState.activeOverlay === "launcher" || ShellState.activeOverlay === "wallpapers" || ShellState.activeOverlay === "session")
+    readonly property bool bottomOverlayHere: (ShellState.activeOverlay === "launcher" || ShellState.activeOverlay === "wallpapers" || ShellState.activeOverlay === "session") && Umbriel.isOverlayOutput(modelData)
+    readonly property bool revealed: ShellState.ready && !isOff && (!isPopupMode || (hovered && !isFullscreen) || bottomOverlayHere || (ShellState.appMenuOpen && ShellState.appMenuFromBottom)) && (!isFullscreen || bottomOverlayHere)
 
     // Keep window alive during close animation so switching to "off" animates smoothly
     property bool windowVisible: !isOff
