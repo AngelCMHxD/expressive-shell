@@ -105,7 +105,7 @@ Singleton {
         }
     }
 
-    // Lightweight SSE listener on ntfy.sh (zero polling)
+    // Lightweight NDJSON stream listener on ntfy.sh (zero polling)
     Process {
         id: sseProc
         running: true
@@ -113,12 +113,11 @@ Singleton {
             "curl", "-sN", "--no-buffer",
             "--connect-timeout", "15",
             "--speed-limit", "1", "--speed-time", "90",
-            "https://ntfy.sh/" + root.ntfyTopic + "/sse"
+            "https://ntfy.sh/" + root.ntfyTopic + "/json"
         ]
         stdout: SplitParser {
             onRead: line => {
-                if (!line || !line.startsWith("data:")) return;
-                const payload = line.slice(5).trim();
+                const payload = String(line || "").trim();
                 if (!payload || payload[0] !== "{") return;
                 try {
                     const ev = JSON.parse(payload);
