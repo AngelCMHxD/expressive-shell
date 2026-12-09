@@ -220,16 +220,4 @@ Singleton {
         repeat: true
         onTriggered: root.nextWallpaper()
     }
-
-    // Re-sync Umbriel dark/light colors when darkMode toggles
-    Connections {
-        target: ShellState
-        function onDarkModeChanged() {
-            if (root.currentWallpaper) {
-                const script = Quickshell.shellPath("scripts/apply-theme.py");
-                const mode = ShellState.darkMode ? "dark" : "light";
-                Quickshell.execDetached(["python3", script, root.currentWallpaper, mode]);
-            }
-        }
-    }
 }

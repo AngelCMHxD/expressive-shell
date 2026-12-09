@@ -551,6 +551,8 @@ Singleton {
         watchChanges: true
         onFileChanged: reload()
         onLoaded: {
+            const wasLoaded = root._loaded;
+            const prevDarkMode = root.darkMode;
             const raw = text();
             if (raw && raw.trim().length > 0) {
                 try {
@@ -645,11 +647,16 @@ Singleton {
                 }
             }
             root._loaded = true;
+            if (!wasLoaded || prevDarkMode !== root.darkMode) {
+                root.syncSystemTheme(!wasLoaded);
+            }
         }
         onLoadFailed: {
             // First run: create state.json with defaults
+            const wasLoaded = root._loaded;
             root._loaded = true;
             saveTimer.restart();
+            if (!wasLoaded) root.syncSystemTheme(true);
         }
     }
 
@@ -710,7 +717,22 @@ Singleton {
         ]);
     }
 
-    onDarkModeChanged: scheduleSave()
+    function syncSystemTheme(systemOnly) {
+        const script = Quickshell.shellPath("scripts/apply-theme.py");
+        const mode = root.darkMode ? "dark" : "light";
+        if (systemOnly || !root.currentWallpaper) {
+            Quickshell.execDetached(["python3", script, "--system-only", mode]);
+        } else {
+            Quickshell.execDetached(["python3", script, root.currentWallpaper, mode]);
+        }
+    }
+
+    onDarkModeChanged: {
+        scheduleSave();
+        if (_loaded && !_applyingFile) {
+            syncSystemTheme(false);
+        }
+    }
     onAppLaunchCountsChanged: scheduleSave()
     onDesktopWidgetsChanged: scheduleSave()
     onLauncherSortByUsageChanged: scheduleSave()
@@ -778,6 +800,8 @@ Singleton {
         watchChanges: true
         onFileChanged: reload()
         onLoaded: {
+            const wasLoaded = root._loaded;
+            const prevDarkMode = root.darkMode;
             const raw = text();
             if (raw && raw.trim().length > 0) {
                 try {
