@@ -65,6 +65,8 @@ PanelWindow {
             searchInput.text = "";
             selectedIdx = 0;
             sessionBuffer = "";
+            emojiCard.dragOffX = 0;
+            emojiCard.dragOffY = 0;
             emojiCard.state = "closed";
             windowVisible = true;
             openTrigger.restart();
