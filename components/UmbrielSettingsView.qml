@@ -1742,13 +1742,13 @@ ColumnLayout {
                 ToggleRow {
                     Layout.fillWidth: true
                     label: "Repeat"
-                    checked: root.editingRepeat
+                    checked: root.bindEditorOpen && root.editingRepeat
                     onToggled: v => root.editingRepeat = v
                 }
                 ToggleRow {
                     Layout.fillWidth: true
                     label: "On lock"
-                    checked: root.editingLocked
+                    checked: root.bindEditorOpen && root.editingLocked
                     onToggled: v => root.editingLocked = v
                 }
             }
@@ -2049,13 +2049,13 @@ ColumnLayout {
                             ToggleRow {
                                 Layout.fillWidth: true
                                 label: "Repeat"
-                                checked: root.editingRepeat
+                                checked: bindRow.isEditing && root.editingRepeat
                                 onToggled: v => root.editingRepeat = v
                             }
                             ToggleRow {
                                 Layout.fillWidth: true
                                 label: "On lock"
-                                checked: root.editingLocked
+                                checked: bindRow.isEditing && root.editingLocked
                                 onToggled: v => root.editingLocked = v
                             }
                         }
