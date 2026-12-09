@@ -42,7 +42,21 @@ Singleton {
     function applyUpdate() {
         if (root.updating) return;
         root.updating = true;
-        pullProc.running = true;
+        // Run pull + restart in a detached shell so Quickshell's file-watcher hot-reload
+        // during `git pull` cannot cancel the restart step.
+        Quickshell.execDetached([
+            "sh", "-c",
+            "if git -C \"$1\" pull --ff-only; then " +
+            "  notify-send -a 'Expressive Shell' -i system-software-update 'Expressive Shell updated' 'Restarting shell...'; " +
+            "  sleep 0.3; " +
+            "  pkill -x quickshell 2>/dev/null || true; " +
+            "  sleep 0.25; " +
+            "  exec qs; " +
+            "else " +
+            "  notify-send -a 'Expressive Shell' -i dialog-warning 'Expressive Shell update failed' 'Could not fast-forward ~/.config/quickshell (check local changes).'; " +
+            "fi",
+            "sh", root.repoDir
+        ]);
     }
 
     function simulateUpdate() {
@@ -165,34 +179,5 @@ Singleton {
             "Expressive Shell update available",
             body
         ]);
-    }
-
-    Process {
-        id: pullProc
-        command: ["git", "-C", root.repoDir, "pull", "--ff-only"]
-        onExited: exitCode => {
-            root.updating = false;
-            if (exitCode === 0) {
-                root.updateAvailable = false;
-                root.commitsBehind = 0;
-                Quickshell.execDetached([
-                    "notify-send",
-                    "-a", "Expressive Shell",
-                    "-i", "system-software-update",
-                    "Expressive Shell updated",
-                    "Restarting shell..."
-                ]);
-                Quickshell.execDetached(["sh", "-c", "sleep 0.3 && exec qs"]);
-                Qt.quit();
-            } else {
-                Quickshell.execDetached([
-                    "notify-send",
-                    "-a", "Expressive Shell",
-                    "-i", "dialog-warning",
-                    "Expressive Shell update failed",
-                    "Could not fast-forward ~/.config/quickshell (check local changes)."
-                ]);
-            }
-        }
     }
 }
