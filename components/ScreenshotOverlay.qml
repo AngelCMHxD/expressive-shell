@@ -316,9 +316,9 @@ PanelWindow {
         Keys.onReturnPressed: shotWin.capture("save")
         Keys.onPressed: event => {
             if (event.key === Qt.Key_Shift) {
-                dragLayer.shiftHeld = true;
+                dragLayer.shiftHeld = ShellState.screenshotShiftMove;
             } else if (event.key === Qt.Key_Control) {
-                dragLayer.ctrlHeld = true;
+                dragLayer.ctrlHeld = ShellState.screenshotCtrlSquare;
                 dragLayer.updateSelection();
             }
             if ((event.modifiers & Qt.ControlModifier) && event.key === Qt.Key_C) {
@@ -537,13 +537,13 @@ PanelWindow {
             property real moveOffY: 0
 
             function updateSelection() {
-                if (!pressed || moving || shiftHeld || shotWin.activeTool !== "select") return;
+                if (!pressed || moving || (shiftHeld && ShellState.screenshotShiftMove) || shotWin.activeTool !== "select") return;
                 const cx = Math.max(0, Math.min(rootItem.width, lastMouseX));
                 const cy = Math.max(0, Math.min(rootItem.height, lastMouseY));
                 const dx = cx - startX;
                 const dy = cy - startY;
 
-                if (ctrlHeld) {
+                if (ctrlHeld && ShellState.screenshotCtrlSquare) {
                     const sx = dx >= 0 ? 1 : -1;
                     const sy = dy >= 0 ? 1 : -1;
                     const maxW = sx > 0 ? (rootItem.width - startX) : startX;
@@ -604,8 +604,8 @@ PanelWindow {
                         startY = mouse.y;
                         lastMouseX = mouse.x;
                         lastMouseY = mouse.y;
-                        shiftHeld = !!(mouse.modifiers & Qt.ShiftModifier);
-                        ctrlHeld = !!(mouse.modifiers & Qt.ControlModifier);
+                        shiftHeld = ShellState.screenshotShiftMove && !!(mouse.modifiers & Qt.ShiftModifier);
+                        ctrlHeld = ShellState.screenshotCtrlSquare && !!(mouse.modifiers & Qt.ControlModifier);
                         shotWin.springEnabled = false;
                         shotWin.selX = mouse.x;
                         shotWin.selY = mouse.y;
@@ -651,8 +651,8 @@ PanelWindow {
                         const stepY = mouse.y - lastMouseY;
                         lastMouseX = mouse.x;
                         lastMouseY = mouse.y;
-                        shiftHeld = !!(mouse.modifiers & Qt.ShiftModifier);
-                        ctrlHeld = !!(mouse.modifiers & Qt.ControlModifier);
+                        shiftHeld = ShellState.screenshotShiftMove && !!(mouse.modifiers & Qt.ShiftModifier);
+                        ctrlHeld = ShellState.screenshotCtrlSquare && !!(mouse.modifiers & Qt.ControlModifier);
                         if (shiftHeld) {
                             const newSelX = Math.max(0, Math.min(rootItem.width - shotWin.selW, shotWin.selX + stepX));
                             const newSelY = Math.max(0, Math.min(rootItem.height - shotWin.selH, shotWin.selY + stepY));

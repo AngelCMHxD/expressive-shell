@@ -57,6 +57,8 @@ Singleton {
 
     // User-configurable paths (supports leading `~`)
     property string screenshotsDir: "~/Pictures/Screenshots"
+    property bool screenshotCtrlSquare: false
+    property bool screenshotShiftMove: true
     property string wallpapersDir: "~/Pictures/Wallpapers"
     property string userAvatarPath: "~/.face"
 
@@ -625,6 +627,8 @@ Singleton {
                     if (typeof data.screenshotsDir === "string" && data.screenshotsDir.trim().length > 0) {
                         root.screenshotsDir = data.screenshotsDir.trim();
                     }
+                    if (typeof data.screenshotCtrlSquare === "boolean") root.screenshotCtrlSquare = data.screenshotCtrlSquare;
+                    if (typeof data.screenshotShiftMove === "boolean") root.screenshotShiftMove = data.screenshotShiftMove;
                     if (typeof data.wallpapersDir === "string" && data.wallpapersDir.trim().length > 0) {
                         root.wallpapersDir = data.wallpapersDir.trim();
                     }
@@ -731,6 +735,8 @@ Singleton {
             matugenScheme: root.matugenScheme,
             currentWallpaper: root.currentWallpaper,
             screenshotsDir: root.screenshotsDir,
+            screenshotCtrlSquare: root.screenshotCtrlSquare,
+            screenshotShiftMove: root.screenshotShiftMove,
             wallpapersDir: root.wallpapersDir,
             userAvatarPath: root.userAvatarPath,
             pinnedApps: root.pinnedApps,
@@ -1151,6 +1157,8 @@ Singleton {
     }
     onCurrentWallpaperChanged: scheduleSave()
     onScreenshotsDirChanged: scheduleSave()
+    onScreenshotCtrlSquareChanged: scheduleSave()
+    onScreenshotShiftMoveChanged: scheduleSave()
     onWallpapersDirChanged: scheduleSave()
     onUserAvatarPathChanged: scheduleSave()
     onPinnedAppsChanged: scheduleSave()
