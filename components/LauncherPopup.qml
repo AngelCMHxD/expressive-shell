@@ -504,15 +504,59 @@ PanelWindow {
                                     source: appCell.appIcon
                                 }
 
-                                Text {
+                                Item {
+                                    id: labelClip
                                     width: parent.width
-                                    horizontalAlignment: Text.AlignHCenter
-                                    elide: Text.ElideRight
-                                    text: appCell.appName
-                                    color: appCell.isSelected ? Theme.fgPrimaryContainer : Theme.fgSurface
-                                    font.family: Theme.fontSans
-                                    font.pixelSize: 11
-                                    font.weight: appCell.isSelected ? Font.DemiBold : Font.Normal
+                                    height: nameText.implicitHeight
+                                    clip: true
+
+                                    readonly property bool isTruncated: nameText.implicitWidth > width + 1
+                                    readonly property real overflow: isTruncated ? (Math.max(nameText.implicitWidth, nameText.paintedWidth) - width + 6) : 0
+                                    readonly property bool shouldMarquee: isTruncated && (appCell.isSelected || cellMouse.containsMouse)
+
+                                    onShouldMarqueeChanged: {
+                                        if (!shouldMarquee) {
+                                            marqueeAnim.stop();
+                                            nameText.x = 0;
+                                        }
+                                    }
+
+                                    Text {
+                                        id: nameText
+                                        x: 0
+                                        width: labelClip.shouldMarquee ? implicitWidth : labelClip.width
+                                        horizontalAlignment: labelClip.shouldMarquee ? Text.AlignLeft : Text.AlignHCenter
+                                        elide: labelClip.shouldMarquee ? Text.ElideNone : Text.ElideRight
+                                        text: appCell.appName
+                                        color: appCell.isSelected ? Theme.fgPrimaryContainer : Theme.fgSurface
+                                        font.family: Theme.fontSans
+                                        font.pixelSize: 11
+                                        font.weight: appCell.isSelected ? Font.DemiBold : Font.Normal
+                                    }
+
+                                    SequentialAnimation {
+                                        id: marqueeAnim
+                                        running: labelClip.shouldMarquee
+                                        loops: Animation.Infinite
+
+                                        PauseAnimation { duration: 350 }
+                                        NumberAnimation {
+                                            target: nameText
+                                            property: "x"
+                                            to: -labelClip.overflow
+                                            duration: Math.max(800, labelClip.overflow * 28)
+                                            easing.type: Easing.InOutSine
+                                        }
+                                        PauseAnimation { duration: 700 }
+                                        NumberAnimation {
+                                            target: nameText
+                                            property: "x"
+                                            to: 0
+                                            duration: Math.max(600, labelClip.overflow * 20)
+                                            easing.type: Easing.InOutSine
+                                        }
+                                        PauseAnimation { duration: 400 }
+                                    }
                                 }
                             }
                         }
