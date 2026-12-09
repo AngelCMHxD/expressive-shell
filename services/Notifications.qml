@@ -113,6 +113,17 @@ Singleton {
         const target = history.find(n => n.uid === uid);
         if (!target) return;
 
+        // Expressive Shell update alert: open the Quick Settings control panel directly
+        if (target.desktopEntry === "expressive-shell-update"
+            || (target.appName === "Expressive Shell" && String(target.summary || "").toLowerCase().includes("update"))) {
+            dismissToast(uid);
+            ShellState.qsInitialPage = "";
+            if (ShellState.activeOverlay !== "quicksettings") {
+                ShellState.toggleOverlay("quicksettings");
+            }
+            return;
+        }
+
         // 1. Prefer the notification's own "default" action (e.g. Discord jumps to the DM/channel)
         let opened = invokeAction(uid, "default");
 

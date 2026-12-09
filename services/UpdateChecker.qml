@@ -195,6 +195,7 @@ Singleton {
             "notify-send",
             "-a", "Expressive Shell",
             "-i", "system-software-update",
+            "-h", "string:desktop-entry:expressive-shell-update",
             "Expressive Shell update available",
             body
         ]);
