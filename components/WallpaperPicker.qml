@@ -442,17 +442,61 @@ PanelWindow {
                             height: 26
                             color: Theme.alpha(Theme.surface, 0.72)
 
-                            Text {
+                            Item {
+                                id: wpLabelClip
                                 anchors.fill: parent
                                 anchors.leftMargin: 10
                                 anchors.rightMargin: 10
-                                verticalAlignment: Text.AlignVCenter
-                                elide: Text.ElideRight
-                                text: Wallpaper.displayName(wpCell.modelData)
-                                color: Theme.fgSurface
-                                font.family: Theme.fontSans
-                                font.pixelSize: 11
-                                font.weight: wpCell.isCurrent ? Font.DemiBold : Font.Normal
+                                clip: true
+
+                                readonly property bool isTruncated: wpNameText.implicitWidth > width + 1
+                                readonly property real overflow: isTruncated ? (Math.max(wpNameText.implicitWidth, wpNameText.paintedWidth) - width + 6) : 0
+                                readonly property bool shouldMarquee: isTruncated && cellM.containsMouse
+
+                                onShouldMarqueeChanged: {
+                                    if (!shouldMarquee) {
+                                        wpMarqueeAnim.stop();
+                                        wpNameText.x = 0;
+                                    }
+                                }
+
+                                Text {
+                                    id: wpNameText
+                                    x: 0
+                                    height: parent.height
+                                    width: wpLabelClip.shouldMarquee ? implicitWidth : wpLabelClip.width
+                                    verticalAlignment: Text.AlignVCenter
+                                    elide: wpLabelClip.shouldMarquee ? Text.ElideNone : Text.ElideRight
+                                    text: Wallpaper.displayName(wpCell.modelData)
+                                    color: Theme.fgSurface
+                                    font.family: Theme.fontSans
+                                    font.pixelSize: 11
+                                    font.weight: wpCell.isCurrent ? Font.DemiBold : Font.Normal
+                                }
+
+                                SequentialAnimation {
+                                    id: wpMarqueeAnim
+                                    running: wpLabelClip.shouldMarquee
+                                    loops: Animation.Infinite
+
+                                    PauseAnimation { duration: 350 }
+                                    NumberAnimation {
+                                        target: wpNameText
+                                        property: "x"
+                                        to: -wpLabelClip.overflow
+                                        duration: Math.max(800, wpLabelClip.overflow * 28)
+                                        easing.type: Easing.InOutSine
+                                    }
+                                    PauseAnimation { duration: 700 }
+                                    NumberAnimation {
+                                        target: wpNameText
+                                        property: "x"
+                                        to: 0
+                                        duration: Math.max(600, wpLabelClip.overflow * 20)
+                                        easing.type: Easing.InOutSine
+                                    }
+                                    PauseAnimation { duration: 400 }
+                                }
                             }
                         }
 
