@@ -18,6 +18,17 @@ Singleton {
     property int batteryCriticalThreshold: 10
     property string dockMode: "always"            // "always" | "popup" | "off"
     property bool dockWindowPreviews: true
+    property bool nightLightEnabled: false
+    property var nightLightSchedule: [
+        { time: "00:00", intensity: 100 },
+        { time: "12:00", intensity: 0 }
+    ]
+    property real nightLightCurrentIntensity: 0
+    property int nightLightCurrentKelvin: 6500
+    property int _activeNightLightKelvin: 6500
+    property int _pendingNightLightKelvin: 6500
+    property bool _nightLightNeedsRestart: false
+    property string nightLightBackend: ""         // "gammastep" | "wlsunset" | "hyprsunset" | ""
     property bool desktopWidgetsVisible: true
     property bool desktopIconsVisible: true
     property bool desktopIconsSnapGrid: true
@@ -158,8 +169,8 @@ Singleton {
     }
 
     // Configurable Control Center tiles & TopBar right-side icon bar (persisted)
-    readonly property var allQsTileIds: ["wifi", "bluetooth", "mic", "theme", "dnd", "ppd", "screenshot", "widgets", "dock"]
-    property var qsTiles: ["wifi", "bluetooth", "mic", "theme", "dnd", "ppd", "screenshot"]
+    readonly property var allQsTileIds: ["wifi", "bluetooth", "mic", "theme", "dnd", "ppd", "screenshot", "nightlight", "widgets", "dock"]
+    property var qsTiles: ["wifi", "bluetooth", "mic", "theme", "dnd", "ppd", "screenshot", "nightlight"]
 
     readonly property var allTopBarItemIds: ["media", "tray", "keyboard", "notifications", "status"]
     property var topBarItems: ["media", "tray", "keyboard", "notifications", "status"]
@@ -572,6 +583,14 @@ Singleton {
                         root.dockMode = data.dockMode;
                     }
                     if (typeof data.dockWindowPreviews === "boolean") root.dockWindowPreviews = data.dockWindowPreviews;
+                    if (typeof data.nightLightEnabled === "boolean") root.nightLightEnabled = data.nightLightEnabled;
+                    if (Array.isArray(data.nightLightSchedule) && data.nightLightSchedule.length > 0) {
+                        const valid = data.nightLightSchedule
+                            .filter(s => s && typeof s.time === "string" && /^\d{1,2}:\d{2}$/.test(s.time) && typeof s.intensity === "number")
+                            .map(s => ({ time: s.time, intensity: Math.max(0, Math.min(100, Math.round(s.intensity))) }));
+                        if (valid.length > 0) root.nightLightSchedule = valid;
+                    }
+                    root.updateNightLight();
                     if (typeof data.desktopWidgetsVisible === "boolean") root.desktopWidgetsVisible = data.desktopWidgetsVisible;
                     if (typeof data.desktopIconsVisible === "boolean") root.desktopIconsVisible = data.desktopIconsVisible;
                     if (typeof data.desktopIconsSnapGrid === "boolean") root.desktopIconsSnapGrid = data.desktopIconsSnapGrid;
@@ -682,6 +701,8 @@ Singleton {
             batteryCriticalThreshold: root.batteryCriticalThreshold,
             dockMode: root.dockMode,
             dockWindowPreviews: root.dockWindowPreviews,
+            nightLightEnabled: root.nightLightEnabled,
+            nightLightSchedule: root.nightLightSchedule,
             desktopWidgetsVisible: root.desktopWidgetsVisible,
             desktopIconsVisible: root.desktopIconsVisible,
             desktopIconsSnapGrid: root.desktopIconsSnapGrid,
@@ -752,6 +773,221 @@ Singleton {
     onBatteryCriticalThresholdChanged: scheduleSave()
     onDockModeChanged: scheduleSave()
     onDockWindowPreviewsChanged: scheduleSave()
+    onNightLightEnabledChanged: {
+        if (nightLightEnabled && !nightLightBackend) {
+            nightLightDetectProc.running = true;
+        }
+        updateNightLight();
+        scheduleSave();
+    }
+    onNightLightScheduleChanged: {
+        updateNightLight();
+        scheduleSave();
+    }
+
+    function kelvinForIntensity(intensity) {
+        const val = Math.max(0, Math.min(100, Number(intensity) || 0));
+        return Math.max(1500, Math.min(6500, Math.round((6500 - (val / 100.0) * 4300) / 50) * 50));
+    }
+
+    function _parseTimeMinutes(timeStr) {
+        const parts = String(timeStr || "00:00").split(":");
+        const h = Math.max(0, Math.min(23, parseInt(parts[0], 10) || 0));
+        const m = Math.max(0, Math.min(59, parseInt(parts[1], 10) || 0));
+        return h * 60 + m;
+    }
+
+    function _formatTimeStr(timeStr) {
+        const mins = _parseTimeMinutes(timeStr);
+        const h = Math.floor(mins / 60);
+        const m = mins % 60;
+        return (h < 10 ? "0" : "") + h + ":" + (m < 10 ? "0" : "") + m;
+    }
+
+    function _buildNightLightCmd(k) {
+        if (nightLightBackend === "gammastep") {
+            return ["gammastep", "-m", "wayland", "-l", "0:0", "-t", k + ":" + k];
+        } else if (nightLightBackend === "wlsunset") {
+            return ["wlsunset", "-t", String(k), "-T", String(k + 1)];
+        } else if (nightLightBackend === "hyprsunset") {
+            return ["hyprsunset", "-t", String(k)];
+        }
+        return [];
+    }
+
+    function _commitNightLightProc() {
+        if (!nightLightBackend) return;
+        const shouldRun = nightLightEnabled && _pendingNightLightKelvin < 6500;
+        if (!shouldRun) {
+            _nightLightNeedsRestart = false;
+            _activeNightLightKelvin = 6500;
+            if (nightLightProc.running) nightLightProc.running = false;
+            else Quickshell.execDetached(["pkill", "-x", nightLightBackend]);
+            return;
+        }
+
+        // Skip restart if already running at the exact same Kelvin (prevents periodic flicker!)
+        if (nightLightProc.running && _activeNightLightKelvin === _pendingNightLightKelvin) {
+            return;
+        }
+
+        const cmd = _buildNightLightCmd(_pendingNightLightKelvin);
+        if (cmd.length === 0) return;
+
+        if (nightLightProc.running) {
+            _nightLightNeedsRestart = true;
+            nightLightProc.running = false;
+        } else {
+            _nightLightNeedsRestart = false;
+            _activeNightLightKelvin = _pendingNightLightKelvin;
+            nightLightProc.command = cmd;
+            nightLightProc.running = true;
+        }
+    }
+
+    function applyNightLightKelvin(kelvin) {
+        const k = Math.max(1500, Math.min(6500, Math.round(kelvin / 50) * 50));
+        nightLightCurrentKelvin = k;
+        _pendingNightLightKelvin = k;
+        if (nightLightEnabled && nightLightProc.running && _activeNightLightKelvin === k) {
+            return;
+        }
+        nightLightApplyTimer.restart();
+    }
+
+    function updateNightLight() {
+        if (!nightLightEnabled || !Array.isArray(nightLightSchedule) || nightLightSchedule.length === 0) {
+            nightLightCurrentIntensity = 0;
+            applyNightLightKelvin(6500);
+            return;
+        }
+        const sorted = nightLightSchedule
+            .map(s => ({ mins: _parseTimeMinutes(s.time), intensity: Math.max(0, Math.min(100, Number(s.intensity) || 0)) }))
+            .sort((a, b) => a.mins - b.mins);
+
+        if (sorted.length === 1) {
+            nightLightCurrentIntensity = sorted[0].intensity;
+            applyNightLightKelvin(6500 - (nightLightCurrentIntensity / 100.0) * 4300);
+            return;
+        }
+
+        const now = new Date();
+        const curMins = now.getHours() * 60 + now.getMinutes() + now.getSeconds() / 60.0;
+
+        let prev = sorted[sorted.length - 1];
+        let next = sorted[0];
+        let prevMins = prev.mins - 1440;
+        let nextMins = next.mins;
+
+        for (let i = 0; i < sorted.length; i++) {
+            if (sorted[i].mins <= curMins) {
+                prev = sorted[i];
+                prevMins = prev.mins;
+                if (i + 1 < sorted.length) {
+                    next = sorted[i + 1];
+                    nextMins = next.mins;
+                } else {
+                    next = sorted[0];
+                    nextMins = next.mins + 1440;
+                }
+            } else {
+                break;
+            }
+        }
+
+        const span = Math.max(0.001, nextMins - prevMins);
+        const t = Math.max(0.0, Math.min(1.0, (curMins - prevMins) / span));
+        nightLightCurrentIntensity = prev.intensity + (next.intensity - prev.intensity) * t;
+        applyNightLightKelvin(6500 - (nightLightCurrentIntensity / 100.0) * 4300);
+    }
+
+    function addNightLightStop(timeStr, intensity) {
+        const formatted = _formatTimeStr(timeStr);
+        const val = Math.max(0, Math.min(100, Math.round(Number(intensity) || 0)));
+        const next = nightLightSchedule.filter(s => _formatTimeStr(s.time) !== formatted);
+        next.push({ time: formatted, intensity: val });
+        next.sort((a, b) => _parseTimeMinutes(a.time) - _parseTimeMinutes(b.time));
+        nightLightSchedule = next;
+    }
+
+    function removeNightLightStop(index) {
+        if (!Array.isArray(nightLightSchedule) || nightLightSchedule.length <= 1) return;
+        const next = nightLightSchedule.slice();
+        next.splice(index, 1);
+        nightLightSchedule = next;
+    }
+
+    function setNightLightStopIntensity(index, intensity) {
+        if (!Array.isArray(nightLightSchedule) || index < 0 || index >= nightLightSchedule.length) return;
+        const next = nightLightSchedule.slice();
+        next[index] = {
+            time: next[index].time,
+            intensity: Math.max(0, Math.min(100, Math.round(Number(intensity) || 0)))
+        };
+        nightLightSchedule = next;
+    }
+
+    function updateNightLightStop(index, timeStr, intensity) {
+        if (!Array.isArray(nightLightSchedule) || index < 0 || index >= nightLightSchedule.length) return;
+        const formatted = /^\d{1,2}:\d{2}$/.test(String(timeStr || "").trim())
+            ? _formatTimeStr(timeStr)
+            : nightLightSchedule[index].time;
+        const val = Math.max(0, Math.min(100, Math.round(Number(intensity) || 0)));
+        const next = nightLightSchedule.slice();
+        next[index] = { time: formatted, intensity: val };
+        next.sort((a, b) => _parseTimeMinutes(a.time) - _parseTimeMinutes(b.time));
+        nightLightSchedule = next;
+    }
+
+    Process {
+        id: nightLightDetectProc
+        command: [
+            "sh", "-c",
+            "if command -v gammastep >/dev/null 2>&1; then echo gammastep; " +
+            "elif command -v wlsunset >/dev/null 2>&1; then echo wlsunset; " +
+            "elif command -v hyprsunset >/dev/null 2>&1; then echo hyprsunset; " +
+            "else echo none; fi"
+        ]
+        running: true
+        stdout: SplitParser {
+            onRead: line => {
+                const b = line.trim();
+                root.nightLightBackend = (b === "gammastep" || b === "wlsunset" || b === "hyprsunset") ? b : "";
+                if (root.nightLightEnabled) root.updateNightLight();
+            }
+        }
+    }
+
+    Process {
+        id: nightLightProc
+        onExited: {
+            if (root._nightLightNeedsRestart && root.nightLightEnabled && root._pendingNightLightKelvin < 6500) {
+                root._nightLightNeedsRestart = false;
+                root._activeNightLightKelvin = root._pendingNightLightKelvin;
+                const cmd = root._buildNightLightCmd(root._pendingNightLightKelvin);
+                if (cmd.length > 0) {
+                    nightLightProc.command = cmd;
+                    nightLightProc.running = true;
+                }
+            }
+        }
+    }
+
+    Timer {
+        id: nightLightApplyTimer
+        interval: 350
+        repeat: false
+        onTriggered: root._commitNightLightProc()
+    }
+
+    Timer {
+        id: nightLightTimer
+        interval: 30000
+        running: root.nightLightEnabled
+        repeat: true
+        triggeredOnStart: true
+        onTriggered: root.updateNightLight()
+    }
     Process {
         id: depCheckProc
         command: [

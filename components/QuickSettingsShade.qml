@@ -1130,6 +1130,19 @@ PanelWindow {
                             active: false
                             onClicked: if (ShellState.hasGrim) ShellState.toggleOverlay("screenshot")
                         }
+
+                        SplitTile {
+                            visible: tileSlot.tid === "nightlight"
+                            anchors.fill: parent
+                            icon: "󰖔"
+                            label: "Night Light"
+                            sublabel: !ShellState.nightLightEnabled
+                                ? "Off"
+                                : (ShellState.nightLightBackend ? (ShellState.nightLightCurrentKelvin + "K") : "Install gammastep")
+                            active: ShellState.nightLightEnabled
+                            onToggleClicked: ShellState.nightLightEnabled = !ShellState.nightLightEnabled
+                            onMenuClicked: qsWin.openSubPage("nightlight")
+                        }
                     }
                 }
             }
@@ -1206,7 +1219,9 @@ PanelWindow {
                                         ? "Wallpaper"
                                         : (qsWin.activePage === "customize"
                                             ? "Customize bar & controls"
-                                            : (qsWin.activePage === "sysmon" ? "System" : "Shell settings"))))))
+                                            : (qsWin.activePage === "nightlight"
+                                                ? "Night Light"
+                                                : (qsWin.activePage === "sysmon" ? "System" : "Shell settings")))))))
                     color: qsWin.activePage === "sysmon" ? Theme.primary : Theme.fgSurface
                     font.family: Theme.fontSans
                     font.pixelSize: 14
@@ -4765,7 +4780,8 @@ PanelWindow {
                         "dock": { label: "Taskbar mode", icon: "󰘔" },
                         "dnd": { label: "Do Not Disturb", icon: "󰂚" },
                         "ppd": { label: "Power profile", icon: "󰾅" },
-                        "screenshot": { label: "Screen capture", icon: "󰹑" }
+                        "screenshot": { label: "Screen capture", icon: "󰹑" },
+                        "nightlight": { label: "Night Light", icon: "󰖔" }
                     })
 
                     readonly property var barMeta: ({
@@ -5050,6 +5066,221 @@ PanelWindow {
             SystemMonitorView {
                 visible: qsWin.activePage === "sysmon"
                 Layout.fillWidth: true
+            }
+
+            // Night Light sub-page
+            ColumnLayout {
+                visible: qsWin.activePage === "nightlight"
+                Layout.fillWidth: true
+                spacing: 8
+
+                // Master toggle + live Kelvin readout
+                Rectangle {
+                    Layout.fillWidth: true
+                    Layout.preferredHeight: 46
+                    radius: 16
+                    color: Theme.surfaceContainerHigh
+
+                    RowLayout {
+                        anchors.fill: parent
+                        anchors.leftMargin: 14
+                        anchors.rightMargin: 12
+                        spacing: 8
+
+                        Text {
+                            text: "󰖔"
+                            color: ShellState.nightLightEnabled ? "#F59E0B" : Theme.fgSurfaceVariant
+                            font.family: Theme.fontMono
+                            font.pixelSize: 16
+                        }
+                        Text {
+                            Layout.fillWidth: true
+                            text: ShellState.nightLightEnabled
+                                ? (ShellState.nightLightBackend ? ("Active · " + ShellState.nightLightCurrentKelvin + "K") : "Install gammastep")
+                                : "Off"
+                            color: (ShellState.nightLightEnabled && !ShellState.nightLightBackend) ? "#EF4444" : Theme.fgSurface
+                            font.family: Theme.fontSans
+                            font.pixelSize: 12
+                            font.weight: Font.Medium
+                        }
+                        Rectangle {
+                            Layout.preferredWidth: 44
+                            Layout.preferredHeight: 24
+                            radius: 12
+                            color: ShellState.nightLightEnabled ? Theme.primary : Theme.surfaceContainerHighest
+                            Behavior on color { ColorAnimation { duration: Motion.fast } }
+                            Rectangle {
+                                anchors.verticalCenter: parent.verticalCenter
+                                x: ShellState.nightLightEnabled ? (parent.width - width - 3) : 3
+                                width: 18; height: 18; radius: 9
+                                color: ShellState.nightLightEnabled ? Theme.fgPrimary : Theme.fgSurfaceVariant
+                                Behavior on x { SpringAnimation { spring: Motion.morphSpring; damping: Motion.morphDamping } }
+                            }
+                            MouseArea {
+                                anchors.fill: parent
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: ShellState.nightLightEnabled = !ShellState.nightLightEnabled
+                            }
+                        }
+                    }
+                }
+
+                // Editable schedule stops
+                ColumnLayout {
+                    Layout.fillWidth: true
+                    spacing: 4
+
+                    Repeater {
+                        model: ShellState.nightLightSchedule
+
+                        delegate: Rectangle {
+                            id: nlStopRow
+                            required property var modelData
+                            required property int index
+                            Layout.fillWidth: true
+                            Layout.preferredHeight: 38
+                            radius: 12
+                            color: Theme.surfaceContainerHigh
+
+                            RowLayout {
+                                anchors.fill: parent
+                                anchors.leftMargin: 10
+                                anchors.rightMargin: 8
+                                spacing: 6
+
+                                // Editable time (HH:MM)
+                                Rectangle {
+                                    Layout.preferredWidth: 58
+                                    Layout.preferredHeight: 26
+                                    radius: 8
+                                    color: nlTimeEdit.activeFocus ? Theme.surfaceContainerHighest : Theme.surfaceContainer
+                                    border.width: nlTimeEdit.activeFocus ? 1 : 0
+                                    border.color: Theme.primary
+
+                                    TextInput {
+                                        id: nlTimeEdit
+                                        anchors.fill: parent
+                                        verticalAlignment: TextInput.AlignVCenter
+                                        horizontalAlignment: TextInput.AlignHCenter
+                                        text: nlStopRow.modelData.time
+                                        color: Theme.fgSurface
+                                        font.family: Theme.fontMono
+                                        font.pixelSize: 11
+                                        font.weight: Font.DemiBold
+                                        maximumLength: 5
+                                        selectByMouse: true
+                                        onEditingFinished: ShellState.updateNightLightStop(nlStopRow.index, text, nlStopRow.modelData.intensity)
+                                    }
+                                }
+
+                                Text {
+                                    text: ShellState.kelvinForIntensity(nlStopRow.modelData.intensity) + "K"
+                                    color: Theme.fgSurfaceVariant
+                                    font.family: Theme.fontMono
+                                    font.pixelSize: 10
+                                }
+
+                                Item { Layout.fillWidth: true }
+
+                                // Decrease intensity (-10%)
+                                Rectangle {
+                                    Layout.preferredWidth: 24; Layout.preferredHeight: 24; radius: 8
+                                    color: nlMinusM.containsMouse ? Theme.surfaceContainerHighest : Theme.surfaceContainer
+                                    Text { anchors.centerIn: parent; text: "−"; color: Theme.fgSurface; font.pixelSize: 12; font.weight: Font.Bold }
+                                    MouseArea {
+                                        id: nlMinusM; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
+                                        onClicked: ShellState.setNightLightStopIntensity(nlStopRow.index, nlStopRow.modelData.intensity - 10)
+                                    }
+                                }
+
+                                // Editable percentage (0-100%)
+                                Rectangle {
+                                    Layout.preferredWidth: 50
+                                    Layout.preferredHeight: 26
+                                    radius: 8
+                                    color: nlPctEdit.activeFocus ? Theme.surfaceContainerHighest : Theme.surfaceContainer
+                                    border.width: nlPctEdit.activeFocus ? 1 : 0
+                                    border.color: Theme.primary
+
+                                    Row {
+                                        anchors.centerIn: parent
+                                        spacing: 1
+                                        TextInput {
+                                            id: nlPctEdit
+                                            width: 26
+                                            horizontalAlignment: TextInput.AlignRight
+                                            text: String(nlStopRow.modelData.intensity)
+                                            color: "#F59E0B"
+                                            font.family: Theme.fontMono
+                                            font.pixelSize: 11
+                                            font.weight: Font.DemiBold
+                                            maximumLength: 3
+                                            selectByMouse: true
+                                            validator: IntValidator { bottom: 0; top: 100 }
+                                            onEditingFinished: ShellState.updateNightLightStop(nlStopRow.index, nlStopRow.modelData.time, parseInt(text, 10))
+                                        }
+                                        Text {
+                                            text: "%"
+                                            color: Theme.fgSurfaceVariant
+                                            font.family: Theme.fontMono
+                                            font.pixelSize: 11
+                                        }
+                                    }
+                                }
+
+                                // Increase intensity (+10%)
+                                Rectangle {
+                                    Layout.preferredWidth: 24; Layout.preferredHeight: 24; radius: 8
+                                    color: nlPlusM.containsMouse ? Theme.surfaceContainerHighest : Theme.surfaceContainer
+                                    Text { anchors.centerIn: parent; text: "+"; color: Theme.fgSurface; font.pixelSize: 12; font.weight: Font.Bold }
+                                    MouseArea {
+                                        id: nlPlusM; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
+                                        onClicked: ShellState.setNightLightStopIntensity(nlStopRow.index, nlStopRow.modelData.intensity + 10)
+                                    }
+                                }
+
+                                // Remove stop
+                                Rectangle {
+                                    visible: ShellState.nightLightSchedule.length > 1
+                                    Layout.preferredWidth: 24; Layout.preferredHeight: 24; radius: 8
+                                    color: nlDelM.containsMouse ? Theme.alpha("#EF4444", 0.25) : "transparent"
+                                    Text { anchors.centerIn: parent; text: "󰅖"; color: nlDelM.containsMouse ? "#EF4444" : Theme.fgSurfaceVariant; font.family: Theme.fontMono; font.pixelSize: 11 }
+                                    MouseArea {
+                                        id: nlDelM; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
+                                        onClicked: ShellState.removeNightLightStop(nlStopRow.index)
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    // Simple "+ Add schedule" button
+                    Rectangle {
+                        Layout.fillWidth: true
+                        Layout.preferredHeight: 34
+                        Layout.topMargin: 4
+                        radius: 12
+                        color: nlAddM.containsMouse ? Theme.primaryContainer : Theme.surfaceContainerHigh
+                        Behavior on color { ColorAnimation { duration: Motion.fast } }
+
+                        Text {
+                            anchors.centerIn: parent
+                            text: "+ Add schedule"
+                            color: nlAddM.containsMouse ? Theme.fgPrimaryContainer : Theme.fgSurface
+                            font.family: Theme.fontSans
+                            font.pixelSize: 12
+                            font.weight: Font.Medium
+                        }
+
+                        MouseArea {
+                            id: nlAddM
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: ShellState.addNightLightStop("21:00", 50)
+                        }
+                    }
+                }
             }
         }
     }
