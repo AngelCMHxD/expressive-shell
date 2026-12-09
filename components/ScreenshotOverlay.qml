@@ -234,6 +234,8 @@ PanelWindow {
             redoStack = [];
             currentStroke = null;
             errorMsg = "";
+            dragLayer.shiftHeld = false;
+            dragLayer.ctrlHeld = false;
             rootItem.opacity = 0.0;
             if (freezeProc.running) freezeProc.running = false;
             freezeProc.running = true;
@@ -311,6 +313,13 @@ PanelWindow {
         Keys.onEscapePressed: ShellState.closeOverlay()
         Keys.onReturnPressed: shotWin.capture("save")
         Keys.onPressed: event => {
+            if (event.key === Qt.Key_Shift) {
+                dragLayer.shiftHeld = true;
+                dragLayer.updateSelection();
+            } else if (event.key === Qt.Key_Control) {
+                dragLayer.ctrlHeld = true;
+                dragLayer.updateSelection();
+            }
             if ((event.modifiers & Qt.ControlModifier) && event.key === Qt.Key_C) {
                 shotWin.capture("copy");
                 event.accepted = true;
@@ -323,6 +332,15 @@ PanelWindow {
             } else if ((event.modifiers & Qt.ControlModifier) && event.key === Qt.Key_Y) {
                 shotWin.redoAnnotation();
                 event.accepted = true;
+            }
+        }
+        Keys.onReleased: event => {
+            if (event.key === Qt.Key_Shift) {
+                dragLayer.shiftHeld = false;
+                dragLayer.updateSelection();
+            } else if (event.key === Qt.Key_Control) {
+                dragLayer.ctrlHeld = false;
+                dragLayer.updateSelection();
             }
         }
 
@@ -490,9 +508,54 @@ PanelWindow {
 
             property real startX: 0
             property real startY: 0
+            property real lastMouseX: 0
+            property real lastMouseY: 0
+            property bool shiftHeld: false
+            property bool ctrlHeld: false
             property bool moving: false
             property real moveOffX: 0
             property real moveOffY: 0
+
+            function updateSelection() {
+                if (!pressed || moving || shotWin.activeTool !== "select") return;
+                const cx = Math.max(0, Math.min(rootItem.width, lastMouseX));
+                const cy = Math.max(0, Math.min(rootItem.height, lastMouseY));
+                const dx = cx - startX;
+                const dy = cy - startY;
+
+                if (shiftHeld) {
+                    let halfW = Math.abs(dx);
+                    let halfH = Math.abs(dy);
+                    if (ctrlHeld) {
+                        const maxHalf = Math.min(startX, rootItem.width - startX, startY, rootItem.height - startY);
+                        const half = Math.min(Math.max(halfW, halfH), maxHalf);
+                        halfW = half;
+                        halfH = half;
+                    } else {
+                        halfW = Math.min(halfW, startX, rootItem.width - startX);
+                        halfH = Math.min(halfH, startY, rootItem.height - startY);
+                    }
+                    shotWin.selX = startX - halfW;
+                    shotWin.selY = startY - halfH;
+                    shotWin.selW = halfW * 2;
+                    shotWin.selH = halfH * 2;
+                } else if (ctrlHeld) {
+                    const sx = dx >= 0 ? 1 : -1;
+                    const sy = dy >= 0 ? 1 : -1;
+                    const maxW = sx > 0 ? (rootItem.width - startX) : startX;
+                    const maxH = sy > 0 ? (rootItem.height - startY) : startY;
+                    const size = Math.min(Math.max(Math.abs(dx), Math.abs(dy)), maxW, maxH);
+                    shotWin.selX = sx > 0 ? startX : (startX - size);
+                    shotWin.selY = sy > 0 ? startY : (startY - size);
+                    shotWin.selW = size;
+                    shotWin.selH = size;
+                } else {
+                    shotWin.selX = Math.min(startX, cx);
+                    shotWin.selY = Math.min(startY, cy);
+                    shotWin.selW = Math.abs(dx);
+                    shotWin.selH = Math.abs(dy);
+                }
+            }
 
             onPressed: mouse => {
                 shotWin.colorPickerOpen = false;
@@ -535,6 +598,10 @@ PanelWindow {
                         moving = false;
                         startX = mouse.x;
                         startY = mouse.y;
+                        lastMouseX = mouse.x;
+                        lastMouseY = mouse.y;
+                        shiftHeld = !!(mouse.modifiers & Qt.ShiftModifier);
+                        ctrlHeld = !!(mouse.modifiers & Qt.ControlModifier);
                         shotWin.springEnabled = false;
                         shotWin.selX = mouse.x;
                         shotWin.selY = mouse.y;
@@ -576,12 +643,11 @@ PanelWindow {
                         shotWin.selX = Math.max(0, Math.min(rootItem.width - shotWin.selW, mouse.x - moveOffX));
                         shotWin.selY = Math.max(0, Math.min(rootItem.height - shotWin.selH, mouse.y - moveOffY));
                     } else {
-                        const cx = Math.max(0, Math.min(rootItem.width, mouse.x));
-                        const cy = Math.max(0, Math.min(rootItem.height, mouse.y));
-                        shotWin.selX = Math.min(startX, cx);
-                        shotWin.selY = Math.min(startY, cy);
-                        shotWin.selW = Math.abs(cx - startX);
-                        shotWin.selH = Math.abs(cy - startY);
+                        lastMouseX = mouse.x;
+                        lastMouseY = mouse.y;
+                        shiftHeld = !!(mouse.modifiers & Qt.ShiftModifier);
+                        ctrlHeld = !!(mouse.modifiers & Qt.ControlModifier);
+                        updateSelection();
                     }
                 } else if (shotWin.activeTool === "eraser") {
                     shotWin.eraseAt(mouse.x, mouse.y);
