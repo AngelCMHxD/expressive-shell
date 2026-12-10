@@ -14,6 +14,7 @@ Singleton {
     // Persisted shell settings
     property bool darkMode: true
     property bool use24HourClock: false
+    property bool batteryAlertsEnabled: true
     property int batteryWarnThreshold: 20
     property int batteryCriticalThreshold: 10
     property string dockMode: "always"            // "always" | "popup" | "off"
@@ -178,7 +179,7 @@ Singleton {
     }
 
     // Configurable Control Center tiles & TopBar right-side icon bar (persisted)
-    readonly property var allQsTileIds: ["wifi", "bluetooth", "mic", "theme", "dnd", "ppd", "screenshot", "nightlight", "widgets", "dock"]
+    readonly property var allQsTileIds: ["wifi", "bluetooth", "mic", "theme", "dnd", "ppd", "screenshot", "nightlight", "caffeine", "widgets", "dock"]
     property var qsTiles: ["wifi", "bluetooth", "mic", "dnd", "ppd", "screenshot", "nightlight"]
 
     readonly property var allTopBarItemIds: ["media", "tray", "keyboard", "notifications", "status"]
@@ -582,10 +583,11 @@ Singleton {
                     root._applyingFile = true;
                     if (typeof data.darkMode === "boolean") root.darkMode = data.darkMode;
                     if (typeof data.use24HourClock === "boolean") root.use24HourClock = data.use24HourClock;
+                    if (typeof data.batteryAlertsEnabled === "boolean") root.batteryAlertsEnabled = data.batteryAlertsEnabled;
                     if (typeof data.batteryWarnThreshold === "number" && data.batteryWarnThreshold >= 5 && data.batteryWarnThreshold <= 50) {
                         root.batteryWarnThreshold = Math.round(data.batteryWarnThreshold);
                     }
-                    if (typeof data.batteryCriticalThreshold === "number" && data.batteryCriticalThreshold >= 2 && data.batteryCriticalThreshold <= 30) {
+                    if (typeof data.batteryCriticalThreshold === "number" && data.batteryCriticalThreshold >= 1 && data.batteryCriticalThreshold <= 30) {
                         root.batteryCriticalThreshold = Math.round(data.batteryCriticalThreshold);
                     }
                     if (data.dockMode === "always" || data.dockMode === "popup" || data.dockMode === "off") {
@@ -717,6 +719,7 @@ Singleton {
         const payload = JSON.stringify({
             darkMode: root.darkMode,
             use24HourClock: root.use24HourClock,
+            batteryAlertsEnabled: root.batteryAlertsEnabled,
             batteryWarnThreshold: root.batteryWarnThreshold,
             batteryCriticalThreshold: root.batteryCriticalThreshold,
             dockMode: root.dockMode,
@@ -796,6 +799,7 @@ Singleton {
     onLauncherSortByUsageChanged: scheduleSave()
     onMediaVisualizerChanged: scheduleSave()
     onUse24HourClockChanged: scheduleSave()
+    onBatteryAlertsEnabledChanged: scheduleSave()
     onBatteryWarnThresholdChanged: scheduleSave()
     onBatteryCriticalThresholdChanged: scheduleSave()
     onDockModeChanged: scheduleSave()

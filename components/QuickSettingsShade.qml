@@ -218,6 +218,11 @@ PanelWindow {
         property var currentValue: null
         property color activeColor: Theme.primary
         property color activeFgColor: Theme.fgPrimary
+        property bool allowCustom: false
+        property int customFactor: 1
+        property string customSuffix: ""
+        property int customMin: 1
+        property int customMax: 999
         signal picked(var val)
 
         Layout.fillWidth: true
@@ -255,6 +260,49 @@ PanelWindow {
                     anchors.fill: parent
                     cursorShape: Qt.PointingHandCursor
                     onClicked: picked(modelData.val)
+                }
+            }
+        }
+
+        // Optional manual numeric input pill
+        Rectangle {
+            visible: allowCustom
+            Layout.preferredWidth: 46
+            Layout.preferredHeight: 26
+            radius: 13
+            color: customEdit.activeFocus ? Theme.surfaceContainerHighest : Theme.surfaceContainer
+            border.width: customEdit.activeFocus ? 1.5 : 1
+            border.color: customEdit.activeFocus ? activeColor : Theme.glassBorder
+
+            Row {
+                anchors.centerIn: parent
+                spacing: 1
+                TextInput {
+                    id: customEdit
+                    width: 24
+                    horizontalAlignment: TextInput.AlignRight
+                    text: currentValue > 0 ? String(Math.round(currentValue / customFactor)) : ""
+                    color: Theme.fgSurface
+                    font.family: Theme.fontMono
+                    font.pixelSize: 10
+                    font.weight: Font.DemiBold
+                    maximumLength: 3
+                    selectByMouse: true
+                    validator: IntValidator { bottom: customMin; top: customMax }
+                    onEditingFinished: {
+                        const n = parseInt(text, 10);
+                        if (!isNaN(n) && n >= customMin && n <= customMax) {
+                            picked(n * customFactor);
+                        }
+                    }
+                    Keys.onReturnPressed: { focus = false; editingFinished(); }
+                }
+                Text {
+                    visible: customSuffix.length > 0
+                    text: customSuffix
+                    color: Theme.fgSurfaceVariant
+                    font.family: Theme.fontMono
+                    font.pixelSize: 10
                 }
             }
         }
@@ -1136,6 +1184,17 @@ PanelWindow {
                             active: ShellState.instantScreenshot
                             onToggleClicked: if (ShellState.hasGrim) ShellState.toggleOverlay("screenshot")
                             onMenuClicked: qsWin.openSubPage("screenshot")
+                        }
+
+                        // Caffeine WideTile (keeps screen/system awake)
+                        WideTile {
+                            visible: tileSlot.tid === "caffeine"
+                            anchors.fill: parent
+                            icon: ShellState.idleEnabled ? "󰾪" : "󰅶"
+                            label: "Caffeine"
+                            sublabel: ShellState.idleEnabled ? "Auto-lock on" : "Awake"
+                            active: !ShellState.idleEnabled
+                            onClicked: ShellState.idleEnabled = !ShellState.idleEnabled
                         }
 
                         SplitTile {
@@ -3245,6 +3304,11 @@ PanelWindow {
                         SettingChipRow {
                             visible: ShellState.hasSwayidle && ShellState.idleEnabled
                             label: "Lock"
+                            allowCustom: true
+                            customFactor: 60
+                            customSuffix: "m"
+                            customMin: 1
+                            customMax: 240
                             currentValue: ShellState.idleLockSec
                             options: [
                                 { val: 120,  label: "2m" },
@@ -3260,6 +3324,11 @@ PanelWindow {
                         SettingChipRow {
                             visible: ShellState.hasSwayidle && ShellState.idleEnabled
                             label: "Sleep"
+                            allowCustom: true
+                            customFactor: 60
+                            customSuffix: "m"
+                            customMin: 1
+                            customMax: 240
                             currentValue: ShellState.idleSleepSec
                             options: [
                                 { val: 600,  label: "10m" },
@@ -3303,10 +3372,36 @@ PanelWindow {
                                 font.pixelSize: 12
                                 font.weight: Font.Medium
                             }
+
+                            Rectangle {
+                                Layout.preferredWidth: 44
+                                Layout.preferredHeight: 24
+                                radius: 12
+                                color: ShellState.batteryAlertsEnabled ? Theme.primary : Theme.surfaceContainerHighest
+                                Behavior on color { ColorAnimation { duration: Motion.fast } }
+                                Rectangle {
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    x: ShellState.batteryAlertsEnabled ? (parent.width - width - 3) : 3
+                                    width: 18; height: 18; radius: 9
+                                    color: ShellState.batteryAlertsEnabled ? Theme.fgPrimary : Theme.fgSurfaceVariant
+                                    Behavior on x { SpringAnimation { spring: Motion.morphSpring; damping: Motion.morphDamping } }
+                                }
+                                MouseArea {
+                                    anchors.fill: parent
+                                    cursorShape: Qt.PointingHandCursor
+                                    onClicked: ShellState.batteryAlertsEnabled = !ShellState.batteryAlertsEnabled
+                                }
+                            }
                         }
 
                         SettingChipRow {
+                            visible: ShellState.batteryAlertsEnabled
                             label: "Low"
+                            allowCustom: true
+                            customFactor: 1
+                            customSuffix: "%"
+                            customMin: 2
+                            customMax: 50
                             currentValue: ShellState.batteryWarnThreshold
                             options: [
                                 { val: 15, label: "15%" },
@@ -3318,17 +3413,24 @@ PanelWindow {
                             onPicked: v => {
                                 ShellState.batteryWarnThreshold = v;
                                 if (ShellState.batteryCriticalThreshold >= v) {
-                                    ShellState.batteryCriticalThreshold = Math.max(2, v - 5);
+                                    ShellState.batteryCriticalThreshold = Math.max(1, v - 5);
                                 }
                             }
                         }
 
                         SettingChipRow {
+                            visible: ShellState.batteryAlertsEnabled
                             label: "Critical"
+                            allowCustom: true
+                            customFactor: 1
+                            customSuffix: "%"
+                            customMin: 1
+                            customMax: 30
                             currentValue: ShellState.batteryCriticalThreshold
                             activeColor: Theme.error
                             activeFgColor: Theme.fgError
                             options: [
+                                { val: 1,  label: "1%" },
                                 { val: 5,  label: "5%" },
                                 { val: 10, label: "10%" },
                                 { val: 15, label: "15%" },
@@ -4954,7 +5056,8 @@ PanelWindow {
                         "dnd": { label: "Do Not Disturb", icon: "󰂚" },
                         "ppd": { label: "Power profile", icon: "󰾅" },
                         "screenshot": { label: "Screen capture", icon: "󰹑" },
-                        "nightlight": { label: "Night Light", icon: "󰖔" }
+                        "nightlight": { label: "Night Light", icon: "󰖔" },
+                        "caffeine": { label: "Caffeine", icon: "󰅶" }
                     })
 
                     readonly property var barMeta: ({

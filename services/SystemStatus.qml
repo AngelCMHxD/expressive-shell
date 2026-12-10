@@ -53,6 +53,7 @@ Singleton {
 
     function checkBatteryWarnings() {
         if (!hasBattery || !ShellState.ready) return;
+        if (!ShellState.batteryAlertsEnabled) return;
         if (batteryCharging || batteryPercent > ShellState.batteryWarnThreshold) {
             _warnedLow = false;
             _warnedCrit = false;
