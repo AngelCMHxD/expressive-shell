@@ -7,6 +7,55 @@ ColumnLayout {
     id: root
     spacing: 10
 
+    component StatBadge: Item {
+        id: sBadge
+        property string icon: ""
+        property string text: ""
+        property color color: Theme.primary
+        property string tip: ""
+        implicitWidth: sbRow.implicitWidth
+        implicitHeight: sbRow.implicitHeight
+
+        RowLayout {
+            id: sbRow
+            spacing: 4
+            Text { text: sBadge.icon; color: sBadge.color; font.family: Theme.fontMono; font.pixelSize: 12 }
+            Text {
+                text: sBadge.text
+                color: sBadge.color
+                font.family: Theme.fontSans
+                font.pixelSize: 11
+                font.weight: Font.Medium
+            }
+        }
+
+        HoverHandler { id: sbHover }
+
+        Rectangle {
+            visible: sbHover.hovered && sBadge.tip.length > 0
+            anchors.horizontalCenter: parent.horizontalCenter
+            anchors.bottom: parent.top
+            anchors.bottomMargin: 6
+            height: 22
+            width: sbTipTxt.implicitWidth + 14
+            radius: 8
+            color: Theme.surfaceContainerHighest
+            border.width: 1
+            border.color: Theme.glassBorder
+            z: 50
+
+            Text {
+                id: sbTipTxt
+                anchors.centerIn: parent
+                text: sBadge.tip
+                color: Theme.fgSurface
+                font.family: Theme.fontSans
+                font.pixelSize: 10
+                font.weight: Font.Medium
+            }
+        }
+    }
+
     // Reusable M3 Expressive monitor card container
     component MonitorCard: Rectangle {
         default property alias cardContent: innerCol.data
@@ -152,39 +201,74 @@ ColumnLayout {
     }
 
     // Reusable info row for System & Resources cards
-    component InfoRow: RowLayout {
+    component InfoRow: Item {
+        id: infoItem
         property string icon: ""
         property string label: ""
         property string value: ""
+        property string tip: ""
 
         Layout.fillWidth: true
-        spacing: 7
+        implicitHeight: infoRowLayout.implicitHeight
 
-        Text {
-            text: icon
-            color: Theme.fgSurfaceVariant
-            font.family: Theme.fontMono
-            font.pixelSize: 12
-            Layout.preferredWidth: 15
-            horizontalAlignment: Text.AlignHCenter
+        RowLayout {
+            id: infoRowLayout
+            anchors.left: parent.left
+            anchors.right: parent.right
+            spacing: 7
+
+            Text {
+                text: infoItem.icon
+                color: Theme.fgSurfaceVariant
+                font.family: Theme.fontMono
+                font.pixelSize: 12
+                Layout.preferredWidth: 15
+                horizontalAlignment: Text.AlignHCenter
+            }
+
+            Text {
+                text: infoItem.label
+                color: infoItem.value.length > 0 ? Theme.fgSurfaceVariant : Theme.fgSurface
+                font.family: Theme.fontSans
+                font.pixelSize: 11
+                elide: Text.ElideRight
+                Layout.fillWidth: true
+            }
+
+            Text {
+                visible: infoItem.value.length > 0
+                text: infoItem.value
+                color: Theme.fgSurface
+                font.family: Theme.fontSans
+                font.pixelSize: 11
+                font.weight: Font.Medium
+            }
         }
 
-        Text {
-            text: label
-            color: value.length > 0 ? Theme.fgSurfaceVariant : Theme.fgSurface
-            font.family: Theme.fontSans
-            font.pixelSize: 11
-            elide: Text.ElideRight
-            Layout.fillWidth: true
-        }
+        HoverHandler { id: infoHover }
 
-        Text {
-            visible: value.length > 0
-            text: value
-            color: Theme.fgSurface
-            font.family: Theme.fontSans
-            font.pixelSize: 11
-            font.weight: Font.Medium
+        Rectangle {
+            visible: infoHover.hovered && infoItem.tip.length > 0
+            anchors.right: parent.right
+            anchors.bottom: parent.top
+            anchors.bottomMargin: 6
+            height: 22
+            width: infoTipTxt.implicitWidth + 14
+            radius: 8
+            color: Theme.surfaceContainerHighest
+            border.width: 1
+            border.color: Theme.glassBorder
+            z: 50
+
+            Text {
+                id: infoTipTxt
+                anchors.centerIn: parent
+                text: infoItem.tip
+                color: Theme.fgSurface
+                font.family: Theme.fontSans
+                font.pixelSize: 10
+                font.weight: Font.Medium
+            }
         }
     }
 
@@ -213,29 +297,19 @@ ColumnLayout {
                 Layout.alignment: Qt.AlignHCenter
                 spacing: 12
 
-                RowLayout {
-                    spacing: 4
-                    Text { text: "󰓅"; color: Theme.primary; font.family: Theme.fontMono; font.pixelSize: 12 }
-                    Text {
-                        text: SystemMonitor.cpuPercent + "%"
-                        color: Theme.primary
-                        font.family: Theme.fontSans
-                        font.pixelSize: 11
-                        font.weight: Font.Medium
-                    }
+                StatBadge {
+                    icon: "󰓅"
+                    text: SystemMonitor.cpuPercent + "%"
+                    color: Theme.primary
+                    tip: "CPU Usage"
                 }
 
-                RowLayout {
+                StatBadge {
                     visible: SystemMonitor.hasCpuTemp
-                    spacing: 4
-                    Text { text: "󰈸"; color: Theme.error; font.family: Theme.fontMono; font.pixelSize: 12 }
-                    Text {
-                        text: SystemMonitor.cpuTempC + "°C"
-                        color: Theme.error
-                        font.family: Theme.fontSans
-                        font.pixelSize: 11
-                        font.weight: Font.Medium
-                    }
+                    icon: "󰈸"
+                    text: SystemMonitor.cpuTempC + "°C"
+                    color: Theme.error
+                    tip: "CPU Package Temp"
                 }
             }
         }
@@ -377,8 +451,6 @@ ColumnLayout {
             Layout.preferredWidth: 1
             Layout.fillHeight: true
 
-            InfoRow { icon: "󰓅"; label: SystemMonitor.cpuModel }
-            InfoRow { visible: SystemMonitor.gpuModel.length > 0; icon: "󰢮"; label: SystemMonitor.gpuModel }
             InfoRow { icon: "󰌢"; label: SystemMonitor.osName }
             InfoRow { icon: "󰌽"; label: SystemMonitor.kernelVersion }
             InfoRow { icon: "󰖲"; label: SystemMonitor.compositorName }
@@ -391,7 +463,7 @@ ColumnLayout {
             Layout.preferredWidth: 1
             Layout.fillHeight: true
 
-            InfoRow { icon: "󰓅"; label: "CPU Load"; value: SystemMonitor.loadAvg }
+            InfoRow { icon: "󰓅"; label: "CPU Load"; value: SystemMonitor.loadAvg; tip: "Load avg: 1m · 5m · 15m" }
             InfoRow {
                 visible: SystemMonitor.hasGpu
                 icon: "󰢮"
@@ -402,5 +474,13 @@ ColumnLayout {
             InfoRow { icon: "󰯍"; label: "Swap"; value: SystemMonitor.swapUsedGiB.toFixed(1) + " / " + SystemMonitor.swapTotalGiB.toFixed(1) + " GiB" }
             InfoRow { icon: "󰋊"; label: "/"; value: SystemMonitor.diskUsedGB.toFixed(1) + " / " + SystemMonitor.diskTotalGB.toFixed(1) + " GB (" + SystemMonitor.diskPercent + "%)" }
         }
+    }
+
+    // Full-width Hardware card (GPU then CPU so long processor names never truncate)
+    MonitorCard {
+        Layout.fillWidth: true
+
+        InfoRow { visible: SystemMonitor.gpuModel.length > 0; icon: "󰢮"; label: SystemMonitor.gpuModel }
+        InfoRow { icon: "󰓅"; label: SystemMonitor.cpuModel }
     }
 }
