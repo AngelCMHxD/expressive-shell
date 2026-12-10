@@ -1123,16 +1123,19 @@ PanelWindow {
                             onClicked: SystemStatus.cyclePowerProfile()
                         }
 
-                        // Screen Capture WideTile (greys out if grim is not installed)
-                        WideTile {
+                        // Screen Capture SplitTile (icon takes screenshot, body opens settings)
+                        SplitTile {
                             visible: tileSlot.tid === "screenshot"
                             anchors.fill: parent
                             opacity: ShellState.hasGrim ? 1.0 : 0.45
                             icon: "󰹑"
                             label: "Screen capture"
-                            sublabel: ShellState.hasGrim ? "Region & full" : "Install grim"
-                            active: false
-                            onClicked: if (ShellState.hasGrim) ShellState.toggleOverlay("screenshot")
+                            sublabel: ShellState.hasGrim
+                                ? (ShellState.instantScreenshot ? ("Instant · " + ShellState.instantScreenshotAction) : "Region & full")
+                                : "Install grim"
+                            active: ShellState.instantScreenshot
+                            onToggleClicked: if (ShellState.hasGrim) ShellState.toggleOverlay("screenshot")
+                            onMenuClicked: qsWin.openSubPage("screenshot")
                         }
 
                         SplitTile {
@@ -1225,7 +1228,9 @@ PanelWindow {
                                             ? "Customize bar & controls"
                                             : (qsWin.activePage === "nightlight"
                                                 ? "Night Light"
-                                                : (qsWin.activePage === "sysmon" ? "System" : "Shell settings")))))))
+                                                : (qsWin.activePage === "screenshot"
+                                                    ? "Screenshots"
+                                                    : (qsWin.activePage === "sysmon" ? "System" : "Shell settings"))))))))
                     color: qsWin.activePage === "sysmon" ? Theme.primary : Theme.fgSurface
                     font.family: Theme.fontSans
                     font.pixelSize: 14
@@ -2837,73 +2842,6 @@ PanelWindow {
                 }
 
                 // Screenshots folder path + folder picker
-                ColumnLayout {
-                    visible: qsWin.displayedSettingsTab === "system"
-                    Layout.fillWidth: true
-                    spacing: 5
-
-                    Text {
-                        text: "Screenshots folder"
-                        color: Theme.fgSurfaceVariant
-                        font.family: Theme.fontSans
-                        font.pixelSize: 11
-                        font.weight: Font.DemiBold
-                    }
-
-                    RowLayout {
-                        Layout.fillWidth: true
-                        spacing: 8
-
-                        Rectangle {
-                            Layout.fillWidth: true
-                            Layout.preferredHeight: 38
-                            radius: 19
-                            color: Theme.surfaceContainerHigh
-                            border.width: shotDirInput.activeFocus ? 1.5 : 1
-                            border.color: shotDirInput.activeFocus ? Theme.primary : Theme.glassBorder
-
-                            TextInput {
-                                id: shotDirInput
-                                anchors.fill: parent
-                                anchors.leftMargin: 14
-                                anchors.rightMargin: 14
-                                verticalAlignment: TextInput.AlignVCenter
-                                color: Theme.fgSurface
-                                font.family: Theme.fontSans
-                                font.pixelSize: 12
-                                clip: true
-                                text: ShellState.screenshotsDir
-                                onEditingFinished: {
-                                    const v = text.trim();
-                                    ShellState.screenshotsDir = v.length > 0 ? v : "~/Pictures/Screenshots";
-                                }
-                                Keys.onReturnPressed: {
-                                    focus = false;
-                                    editingFinished();
-                                }
-                            }
-                        }
-
-                        Rectangle {
-                            Layout.preferredWidth: 36
-                            Layout.preferredHeight: 36
-                            radius: 18
-                            color: pickShotM.containsMouse ? Theme.surfaceContainerHighest : Theme.surfaceContainerHigh
-                            scale: pickShotM.pressed ? 0.9 : 1.0
-                            Behavior on scale { SpringAnimation { spring: Motion.spatialSpring; damping: Motion.spatialDamping } }
-                            Behavior on color { ColorAnimation { duration: Motion.fast } }
-                            Text { anchors.centerIn: parent; text: "󰉋"; color: Theme.fgSurface; font.family: Theme.fontMono; font.pixelSize: 15 }
-                            MouseArea {
-                                id: pickShotM
-                                anchors.fill: parent
-                                hoverEnabled: true
-                                cursorShape: Qt.PointingHandCursor
-                                onClicked: ShellState.pickScreenshotsFolder()
-                            }
-                        }
-                    }
-                }
-
                 // Taskbar mode 3-way M3E segmented control
                 ColumnLayout {
                     visible: qsWin.displayedSettingsTab === "general"
@@ -3090,96 +3028,6 @@ PanelWindow {
                         }
                     }
 
-                    // Instant screenshot on release + action selector (Copy / Save / Both)
-                    Rectangle {
-                        width: parent.width
-                        height: 46
-                        topLeftRadius: 6; topRightRadius: 6
-                        bottomLeftRadius: 6; bottomRightRadius: 6
-                        color: Theme.surfaceContainerHigh
-
-                        property bool actionMenuOpen: false
-
-                        RowLayout {
-                            anchors.fill: parent
-                            anchors.leftMargin: 14
-                            anchors.rightMargin: 12
-                            spacing: 8
-
-                            Text {
-                                Layout.fillWidth: true
-                                text: "Instant screenshot"
-                                color: Theme.fgSurface
-                                font.family: Theme.fontSans
-                                font.pixelSize: 12
-                                font.weight: Font.Medium
-                            }
-
-                            // Action dropdown pill (Copy / Save / Both)
-                            Rectangle {
-                                id: shotActBtn
-                                Layout.preferredHeight: 26
-                                Layout.preferredWidth: shotActRow.implicitWidth + 16
-                                radius: 13
-                                color: shotActM.containsMouse ? Theme.surfaceContainerHighest : Theme.surfaceContainer
-                                border.width: 1
-                                border.color: Theme.glassBorder
-                                opacity: ShellState.instantScreenshot ? 1.0 : 0.45
-
-                                RowLayout {
-                                    id: shotActRow
-                                    anchors.centerIn: parent
-                                    spacing: 4
-                                    Text {
-                                        text: ShellState.instantScreenshotAction === "both" ? "Both" : (ShellState.instantScreenshotAction === "save" ? "Save" : "Copy")
-                                        color: Theme.fgSurface
-                                        font.family: Theme.fontSans
-                                        font.pixelSize: 11
-                                        font.weight: Font.Medium
-                                    }
-                                    Text {
-                                        text: "󰅀"
-                                        color: Theme.fgSurfaceVariant
-                                        font.family: Theme.fontMono
-                                        font.pixelSize: 11
-                                    }
-                                }
-
-                                MouseArea {
-                                    id: shotActM
-                                    anchors.fill: parent
-                                    hoverEnabled: true
-                                    cursorShape: Qt.PointingHandCursor
-                                    onClicked: {
-                                        const order = ["copy", "save", "both"];
-                                        const idx = order.indexOf(ShellState.instantScreenshotAction);
-                                        ShellState.instantScreenshotAction = order[(idx + 1) % order.length];
-                                    }
-                                }
-                            }
-
-                            Rectangle {
-                                Layout.preferredWidth: 44
-                                Layout.preferredHeight: 24
-                                radius: 12
-                                color: ShellState.instantScreenshot ? Theme.primary : Theme.surfaceContainerHighest
-                                Behavior on color { ColorAnimation { duration: Motion.fast } }
-                                Rectangle {
-                                    anchors.verticalCenter: parent.verticalCenter
-                                    x: ShellState.instantScreenshot ? (parent.width - width - 3) : 3
-                                    width: 18; height: 18; radius: 9
-                                    color: ShellState.instantScreenshot ? Theme.fgPrimary : Theme.fgSurfaceVariant
-                                    Behavior on x { SpringAnimation { spring: Motion.morphSpring; damping: Motion.morphDamping } }
-                                }
-                                MouseArea {
-                                    anchors.fill: parent
-                                    cursorShape: Qt.PointingHandCursor
-                                    onClicked: ShellState.instantScreenshot = !ShellState.instantScreenshot
-                                }
-                            }
-                        }
-                    }
-
                     // Polkit authentication agent
                     Rectangle {
                         width: parent.width
@@ -3219,88 +3067,6 @@ PanelWindow {
                             anchors.fill: parent
                             cursorShape: Qt.PointingHandCursor
                             onClicked: ShellState.polkitEnabled = !ShellState.polkitEnabled
-                        }
-                    }
-
-                    Rectangle {
-                        width: parent.width
-                        height: 46
-                        radius: 14
-                        color: Theme.surfaceContainerHigh
-                        RowLayout {
-                            anchors.fill: parent
-                            anchors.leftMargin: 12
-                            anchors.rightMargin: 12
-                            spacing: 8
-                            Text { text: "󰩭"; color: Theme.fgSurfaceVariant; font.family: Theme.fontMono; font.pixelSize: 15 }
-                            Text {
-                                Layout.fillWidth: true
-                                text: "Screenshot Ctrl 1:1 lock"
-                                color: Theme.fgSurface
-                                font.family: Theme.fontSans
-                                font.pixelSize: 12
-                                font.weight: Font.Medium
-                            }
-                            Rectangle {
-                                Layout.preferredWidth: 44
-                                Layout.preferredHeight: 24
-                                radius: 12
-                                color: ShellState.screenshotCtrlSquare ? Theme.primary : Theme.surfaceContainerHighest
-                                Behavior on color { ColorAnimation { duration: Motion.fast } }
-                                Rectangle {
-                                    anchors.verticalCenter: parent.verticalCenter
-                                    x: ShellState.screenshotCtrlSquare ? (parent.width - width - 3) : 3
-                                    width: 18; height: 18; radius: 9
-                                    color: ShellState.screenshotCtrlSquare ? Theme.fgPrimary : Theme.fgSurfaceVariant
-                                    Behavior on x { SpringAnimation { spring: Motion.morphSpring; damping: Motion.morphDamping } }
-                                }
-                            }
-                        }
-                        MouseArea {
-                            anchors.fill: parent
-                            cursorShape: Qt.PointingHandCursor
-                            onClicked: ShellState.screenshotCtrlSquare = !ShellState.screenshotCtrlSquare
-                        }
-                    }
-
-                    Rectangle {
-                        width: parent.width
-                        height: 46
-                        radius: 14
-                        color: Theme.surfaceContainerHigh
-                        RowLayout {
-                            anchors.fill: parent
-                            anchors.leftMargin: 12
-                            anchors.rightMargin: 12
-                            spacing: 8
-                            Text { text: "󰆾"; color: Theme.fgSurfaceVariant; font.family: Theme.fontMono; font.pixelSize: 15 }
-                            Text {
-                                Layout.fillWidth: true
-                                text: "Screenshot Shift drag move"
-                                color: Theme.fgSurface
-                                font.family: Theme.fontSans
-                                font.pixelSize: 12
-                                font.weight: Font.Medium
-                            }
-                            Rectangle {
-                                Layout.preferredWidth: 44
-                                Layout.preferredHeight: 24
-                                radius: 12
-                                color: ShellState.screenshotShiftMove ? Theme.primary : Theme.surfaceContainerHighest
-                                Behavior on color { ColorAnimation { duration: Motion.fast } }
-                                Rectangle {
-                                    anchors.verticalCenter: parent.verticalCenter
-                                    x: ShellState.screenshotShiftMove ? (parent.width - width - 3) : 3
-                                    width: 18; height: 18; radius: 9
-                                    color: ShellState.screenshotShiftMove ? Theme.fgPrimary : Theme.fgSurfaceVariant
-                                    Behavior on x { SpringAnimation { spring: Motion.morphSpring; damping: Motion.morphDamping } }
-                                }
-                            }
-                        }
-                        MouseArea {
-                            anchors.fill: parent
-                            cursorShape: Qt.PointingHandCursor
-                            onClicked: ShellState.screenshotShiftMove = !ShellState.screenshotShiftMove
                         }
                     }
 
@@ -5473,6 +5239,286 @@ PanelWindow {
             SystemMonitorView {
                 visible: qsWin.activePage === "sysmon"
                 Layout.fillWidth: true
+            }
+
+            // Screenshots sub-page
+            ColumnLayout {
+                visible: qsWin.activePage === "screenshot"
+                Layout.fillWidth: true
+                spacing: 10
+
+                // Instant screenshot on release + action selector (Copy / Save / Both)
+                Rectangle {
+                    Layout.fillWidth: true
+                    Layout.preferredHeight: 50
+                    radius: 16
+                    color: Theme.surfaceContainerHigh
+
+                    RowLayout {
+                        anchors.fill: parent
+                        anchors.leftMargin: 14
+                        anchors.rightMargin: 12
+                        spacing: 8
+
+                        Text {
+                            Layout.fillWidth: true
+                            text: "Instant screenshot"
+                            color: Theme.fgSurface
+                            font.family: Theme.fontSans
+                            font.pixelSize: 12
+                            font.weight: Font.Medium
+                        }
+
+                        // Action dropdown pill (Copy / Save / Both)
+                        Rectangle {
+                            Layout.preferredHeight: 26
+                            Layout.preferredWidth: shotSubActRow.implicitWidth + 16
+                            radius: 13
+                            color: shotSubActM.containsMouse ? Theme.surfaceContainerHighest : Theme.surfaceContainer
+                            border.width: 1
+                            border.color: Theme.glassBorder
+                            opacity: ShellState.instantScreenshot ? 1.0 : 0.45
+
+                            RowLayout {
+                                id: shotSubActRow
+                                anchors.centerIn: parent
+                                spacing: 4
+                                Text {
+                                    text: ShellState.instantScreenshotAction === "both" ? "Both" : (ShellState.instantScreenshotAction === "save" ? "Save" : "Copy")
+                                    color: Theme.fgSurface
+                                    font.family: Theme.fontSans
+                                    font.pixelSize: 11
+                                    font.weight: Font.Medium
+                                }
+                                Text {
+                                    text: "󰅀"
+                                    color: Theme.fgSurfaceVariant
+                                    font.family: Theme.fontMono
+                                    font.pixelSize: 11
+                                }
+                            }
+
+                            MouseArea {
+                                id: shotSubActM
+                                anchors.fill: parent
+                                hoverEnabled: true
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: {
+                                    const order = ["copy", "save", "both"];
+                                    const idx = order.indexOf(ShellState.instantScreenshotAction);
+                                    ShellState.instantScreenshotAction = order[(idx + 1) % order.length];
+                                }
+                            }
+                        }
+
+                        Rectangle {
+                            Layout.preferredWidth: 44
+                            Layout.preferredHeight: 24
+                            radius: 12
+                            color: ShellState.instantScreenshot ? Theme.primary : Theme.surfaceContainerHighest
+                            Behavior on color { ColorAnimation { duration: Motion.fast } }
+                            Rectangle {
+                                anchors.verticalCenter: parent.verticalCenter
+                                x: ShellState.instantScreenshot ? (parent.width - width - 3) : 3
+                                width: 18; height: 18; radius: 9
+                                color: ShellState.instantScreenshot ? Theme.fgPrimary : Theme.fgSurfaceVariant
+                                Behavior on x { SpringAnimation { spring: Motion.morphSpring; damping: Motion.morphDamping } }
+                            }
+                            MouseArea {
+                                anchors.fill: parent
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: ShellState.instantScreenshot = !ShellState.instantScreenshot
+                            }
+                        }
+                    }
+                }
+
+                // Ctrl 1:1 lock
+                Rectangle {
+                    Layout.fillWidth: true
+                    Layout.preferredHeight: 46
+                    radius: 16
+                    color: Theme.surfaceContainerHigh
+                    RowLayout {
+                        anchors.fill: parent
+                        anchors.leftMargin: 12
+                        anchors.rightMargin: 12
+                        spacing: 8
+                        Text { text: "󰩭"; color: Theme.fgSurfaceVariant; font.family: Theme.fontMono; font.pixelSize: 15 }
+                        Text {
+                            Layout.fillWidth: true
+                            text: "Screenshot Ctrl 1:1 lock"
+                            color: Theme.fgSurface
+                            font.family: Theme.fontSans
+                            font.pixelSize: 12
+                            font.weight: Font.Medium
+                        }
+                        Rectangle {
+                            Layout.preferredWidth: 44
+                            Layout.preferredHeight: 24
+                            radius: 12
+                            color: ShellState.screenshotCtrlSquare ? Theme.primary : Theme.surfaceContainerHighest
+                            Behavior on color { ColorAnimation { duration: Motion.fast } }
+                            Rectangle {
+                                anchors.verticalCenter: parent.verticalCenter
+                                x: ShellState.screenshotCtrlSquare ? (parent.width - width - 3) : 3
+                                width: 18; height: 18; radius: 9
+                                color: ShellState.screenshotCtrlSquare ? Theme.fgPrimary : Theme.fgSurfaceVariant
+                                Behavior on x { SpringAnimation { spring: Motion.morphSpring; damping: Motion.morphDamping } }
+                            }
+                        }
+                    }
+                    MouseArea {
+                        anchors.fill: parent
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: ShellState.screenshotCtrlSquare = !ShellState.screenshotCtrlSquare
+                    }
+                }
+
+                // Shift drag move
+                Rectangle {
+                    Layout.fillWidth: true
+                    Layout.preferredHeight: 46
+                    radius: 16
+                    color: Theme.surfaceContainerHigh
+                    RowLayout {
+                        anchors.fill: parent
+                        anchors.leftMargin: 12
+                        anchors.rightMargin: 12
+                        spacing: 8
+                        Text { text: "󰆾"; color: Theme.fgSurfaceVariant; font.family: Theme.fontMono; font.pixelSize: 15 }
+                        Text {
+                            Layout.fillWidth: true
+                            text: "Screenshot Shift drag move"
+                            color: Theme.fgSurface
+                            font.family: Theme.fontSans
+                            font.pixelSize: 12
+                            font.weight: Font.Medium
+                        }
+                        Rectangle {
+                            Layout.preferredWidth: 44
+                            Layout.preferredHeight: 24
+                            radius: 12
+                            color: ShellState.screenshotShiftMove ? Theme.primary : Theme.surfaceContainerHighest
+                            Behavior on color { ColorAnimation { duration: Motion.fast } }
+                            Rectangle {
+                                anchors.verticalCenter: parent.verticalCenter
+                                x: ShellState.screenshotShiftMove ? (parent.width - width - 3) : 3
+                                width: 18; height: 18; radius: 9
+                                color: ShellState.screenshotShiftMove ? Theme.fgPrimary : Theme.fgSurfaceVariant
+                                Behavior on x { SpringAnimation { spring: Motion.morphSpring; damping: Motion.morphDamping } }
+                            }
+                        }
+                    }
+                    MouseArea {
+                        anchors.fill: parent
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: ShellState.screenshotShiftMove = !ShellState.screenshotShiftMove
+                    }
+                }
+
+                // Screenshots folder
+                ColumnLayout {
+                    Layout.fillWidth: true
+                    spacing: 5
+
+                    Text {
+                        text: "Screenshots folder"
+                        color: Theme.fgSurfaceVariant
+                        font.family: Theme.fontSans
+                        font.pixelSize: 11
+                        font.weight: Font.DemiBold
+                    }
+
+                    RowLayout {
+                        Layout.fillWidth: true
+                        spacing: 8
+
+                        Rectangle {
+                            Layout.fillWidth: true
+                            Layout.preferredHeight: 38
+                            radius: 19
+                            color: Theme.surfaceContainerHigh
+                            border.width: shotDirInput.activeFocus ? 1.5 : 1
+                            border.color: shotDirInput.activeFocus ? Theme.primary : Theme.glassBorder
+
+                            TextInput {
+                                id: shotDirInput
+                                anchors.fill: parent
+                                anchors.leftMargin: 14
+                                anchors.rightMargin: 14
+                                verticalAlignment: TextInput.AlignVCenter
+                                color: Theme.fgSurface
+                                font.family: Theme.fontSans
+                                font.pixelSize: 12
+                                clip: true
+                                text: ShellState.screenshotsDir
+                                onEditingFinished: {
+                                    const v = text.trim();
+                                    ShellState.screenshotsDir = v.length > 0 ? v : "~/Pictures/Screenshots";
+                                }
+                                Keys.onReturnPressed: {
+                                    focus = false;
+                                    editingFinished();
+                                }
+                            }
+                        }
+
+                        Rectangle {
+                            Layout.preferredWidth: 36
+                            Layout.preferredHeight: 36
+                            radius: 18
+                            color: pickShotM.containsMouse ? Theme.surfaceContainerHighest : Theme.surfaceContainerHigh
+                            scale: pickShotM.pressed ? 0.9 : 1.0
+                            Behavior on scale { SpringAnimation { spring: Motion.spatialSpring; damping: Motion.spatialDamping } }
+                            Behavior on color { ColorAnimation { duration: Motion.fast } }
+                            Text { anchors.centerIn: parent; text: "󰉋"; color: Theme.fgSurface; font.family: Theme.fontMono; font.pixelSize: 15 }
+                            MouseArea {
+                                id: pickShotM
+                                anchors.fill: parent
+                                hoverEnabled: true
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: ShellState.pickScreenshotsFolder()
+                            }
+                        }
+                    }
+                }
+
+                // Quick capture button
+                Rectangle {
+                    visible: ShellState.hasGrim
+                    Layout.fillWidth: true
+                    Layout.preferredHeight: 40
+                    radius: 20
+                    color: takeShotM.containsMouse ? Theme.primary : Theme.primaryContainer
+                    Behavior on color { ColorAnimation { duration: Motion.fast } }
+
+                    RowLayout {
+                        anchors.centerIn: parent
+                        spacing: 8
+                        Text {
+                            text: "󰹑"
+                            color: takeShotM.containsMouse ? Theme.fgPrimary : Theme.fgPrimaryContainer
+                            font.family: Theme.fontMono
+                            font.pixelSize: 15
+                        }
+                        Text {
+                            text: "Take screenshot now"
+                            color: takeShotM.containsMouse ? Theme.fgPrimary : Theme.fgPrimaryContainer
+                            font.family: Theme.fontSans
+                            font.pixelSize: 12
+                            font.weight: Font.DemiBold
+                        }
+                    }
+
+                    MouseArea {
+                        id: takeShotM
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: ShellState.toggleOverlay("screenshot")
+                    }
+                }
             }
 
             // Night Light sub-page
