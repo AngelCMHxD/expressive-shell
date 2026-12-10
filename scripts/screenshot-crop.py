@@ -155,7 +155,7 @@ def main():
 
     cropped = img.crop((left, top, right, bottom))
 
-    if mode == "save":
+    if mode == "save" or mode == "both":
         raw_dir = sys.argv[9] if len(sys.argv) >= 10 and sys.argv[9].strip() else "~/Pictures/Screenshots"
         out_dir = os.path.expanduser(raw_dir)
         os.makedirs(out_dir, exist_ok=True)
@@ -174,8 +174,8 @@ def main():
         pass
 
     # Fire a rich Quickshell notification with the screenshot BigPicture preview
-    summary = "Screenshot saved" if mode == "save" else "Screenshot copied"
-    body = f"{right - left} × {bottom - top} · {os.path.basename(out_path)}" if mode == "save" else f"{right - left} × {bottom - top} copied to clipboard"
+    summary = "Screenshot saved & copied" if mode == "both" else ("Screenshot saved" if mode == "save" else "Screenshot copied")
+    body = f"{right - left} × {bottom - top} · {os.path.basename(out_path)}" if (mode == "save" or mode == "both") else f"{right - left} × {bottom - top} copied to clipboard"
     payload = json.dumps({
         "appName": "Screenshot",
         "appIcon": "applets-screenshooter",

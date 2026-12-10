@@ -685,6 +685,8 @@ PanelWindow {
                     shotWin.redoStack = [];
                     shotWin.currentStroke = null;
                     annoCanvas.requestPaint();
+                } else if (shotWin.activeTool === "select" && !moving && ShellState.instantScreenshot && shotWin.selW >= 4 && shotWin.selH >= 4) {
+                    shotWin.capture(ShellState.instantScreenshotAction);
                 }
             }
         }

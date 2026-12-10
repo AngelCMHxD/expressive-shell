@@ -39,6 +39,8 @@ Singleton {
     property bool polkitEnabled: true
     property bool autoApplyUpdates: false
     property bool hidePausedLockMedia: false
+    property bool instantScreenshot: false
+    property string instantScreenshotAction: "copy" // "copy" | "save" | "both"
     property bool isolateLaunchedApps: true
     property bool launcherSortByUsage: true
     property bool mediaVisualizer: true
@@ -608,6 +610,10 @@ Singleton {
                     if (typeof data.polkitEnabled === "boolean") root.polkitEnabled = data.polkitEnabled;
                     if (typeof data.autoApplyUpdates === "boolean") root.autoApplyUpdates = data.autoApplyUpdates;
                     if (typeof data.hidePausedLockMedia === "boolean") root.hidePausedLockMedia = data.hidePausedLockMedia;
+                    if (typeof data.instantScreenshot === "boolean") root.instantScreenshot = data.instantScreenshot;
+                    if (data.instantScreenshotAction === "copy" || data.instantScreenshotAction === "save" || data.instantScreenshotAction === "both") {
+                        root.instantScreenshotAction = data.instantScreenshotAction;
+                    }
                     if (typeof data.isolateLaunchedApps === "boolean") root.isolateLaunchedApps = data.isolateLaunchedApps;
                     if (typeof data.launcherSortByUsage === "boolean") root.launcherSortByUsage = data.launcherSortByUsage;
                     if (typeof data.mediaVisualizer === "boolean") root.mediaVisualizer = data.mediaVisualizer;
@@ -725,6 +731,8 @@ Singleton {
             polkitEnabled: root.polkitEnabled,
             autoApplyUpdates: root.autoApplyUpdates,
             hidePausedLockMedia: root.hidePausedLockMedia,
+            instantScreenshot: root.instantScreenshot,
+            instantScreenshotAction: root.instantScreenshotAction,
             isolateLaunchedApps: root.isolateLaunchedApps,
             launcherSortByUsage: root.launcherSortByUsage,
             mediaVisualizer: root.mediaVisualizer,
@@ -1144,6 +1152,8 @@ Singleton {
     onPolkitEnabledChanged: scheduleSave()
     onAutoApplyUpdatesChanged: scheduleSave()
     onHidePausedLockMediaChanged: scheduleSave()
+    onInstantScreenshotChanged: scheduleSave()
+    onInstantScreenshotActionChanged: scheduleSave()
     onIdleEnabledChanged: { scheduleSave(); idleSyncTimer.restart(); }
     onIdleLockSecChanged: { scheduleSave(); idleSyncTimer.restart(); }
     onIdleSleepSecChanged: { scheduleSave(); idleSyncTimer.restart(); }

@@ -3090,6 +3090,96 @@ PanelWindow {
                         }
                     }
 
+                    // Instant screenshot on release + action selector (Copy / Save / Both)
+                    Rectangle {
+                        width: parent.width
+                        height: 46
+                        topLeftRadius: 6; topRightRadius: 6
+                        bottomLeftRadius: 6; bottomRightRadius: 6
+                        color: Theme.surfaceContainerHigh
+
+                        property bool actionMenuOpen: false
+
+                        RowLayout {
+                            anchors.fill: parent
+                            anchors.leftMargin: 14
+                            anchors.rightMargin: 12
+                            spacing: 8
+
+                            Text {
+                                Layout.fillWidth: true
+                                text: "Instant screenshot"
+                                color: Theme.fgSurface
+                                font.family: Theme.fontSans
+                                font.pixelSize: 12
+                                font.weight: Font.Medium
+                            }
+
+                            // Action dropdown pill (Copy / Save / Both)
+                            Rectangle {
+                                id: shotActBtn
+                                Layout.preferredHeight: 26
+                                Layout.preferredWidth: shotActRow.implicitWidth + 16
+                                radius: 13
+                                color: shotActM.containsMouse ? Theme.surfaceContainerHighest : Theme.surfaceContainer
+                                border.width: 1
+                                border.color: Theme.glassBorder
+                                opacity: ShellState.instantScreenshot ? 1.0 : 0.45
+
+                                RowLayout {
+                                    id: shotActRow
+                                    anchors.centerIn: parent
+                                    spacing: 4
+                                    Text {
+                                        text: ShellState.instantScreenshotAction === "both" ? "Both" : (ShellState.instantScreenshotAction === "save" ? "Save" : "Copy")
+                                        color: Theme.fgSurface
+                                        font.family: Theme.fontSans
+                                        font.pixelSize: 11
+                                        font.weight: Font.Medium
+                                    }
+                                    Text {
+                                        text: "󰅀"
+                                        color: Theme.fgSurfaceVariant
+                                        font.family: Theme.fontMono
+                                        font.pixelSize: 11
+                                    }
+                                }
+
+                                MouseArea {
+                                    id: shotActM
+                                    anchors.fill: parent
+                                    hoverEnabled: true
+                                    cursorShape: Qt.PointingHandCursor
+                                    onClicked: {
+                                        const order = ["copy", "save", "both"];
+                                        const idx = order.indexOf(ShellState.instantScreenshotAction);
+                                        ShellState.instantScreenshotAction = order[(idx + 1) % order.length];
+                                    }
+                                }
+                            }
+
+                            Rectangle {
+                                Layout.preferredWidth: 44
+                                Layout.preferredHeight: 24
+                                radius: 12
+                                color: ShellState.instantScreenshot ? Theme.primary : Theme.surfaceContainerHighest
+                                Behavior on color { ColorAnimation { duration: Motion.fast } }
+                                Rectangle {
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    x: ShellState.instantScreenshot ? (parent.width - width - 3) : 3
+                                    width: 18; height: 18; radius: 9
+                                    color: ShellState.instantScreenshot ? Theme.fgPrimary : Theme.fgSurfaceVariant
+                                    Behavior on x { SpringAnimation { spring: Motion.morphSpring; damping: Motion.morphDamping } }
+                                }
+                                MouseArea {
+                                    anchors.fill: parent
+                                    cursorShape: Qt.PointingHandCursor
+                                    onClicked: ShellState.instantScreenshot = !ShellState.instantScreenshot
+                                }
+                            }
+                        }
+                    }
+
                     // Polkit authentication agent
                     Rectangle {
                         width: parent.width
