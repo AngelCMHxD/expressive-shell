@@ -1039,6 +1039,16 @@ PanelWindow {
                     anchors.centerIn: parent
                     spacing: 7
 
+                    // Speaker muted indicator
+                    Text {
+                        visible: SystemStatus.muted
+                        text: "󰖁"
+                        color: statusPill.qsOpen ? Theme.fgPrimary : Theme.error
+                        font.family: Theme.fontMono
+                        font.pixelSize: 13
+                        Behavior on color { ColorAnimation { duration: Motion.fast } }
+                    }
+
                     // Mic muted indicator
                     Text {
                         visible: SystemStatus.micMuted
