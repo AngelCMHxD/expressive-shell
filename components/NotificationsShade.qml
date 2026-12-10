@@ -532,7 +532,9 @@ PanelWindow {
                                     Behavior on bottomLeftRadius { NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
                                     Behavior on bottomRightRadius { NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
 
-                                    color: (!grpSlot.expanded && cardHover.containsMouse)
+                                    readonly property bool isCardHovered: cardHover.containsMouse || gCloseM.containsMouse || gPillM.containsMouse || sDismissM.containsMouse || sExpM.containsMouse
+
+                                    color: (!grpSlot.expanded && isCardHovered)
                                         ? Theme.surfaceContainerHighest
                                         : Theme.surfaceContainerHigh
                                     Behavior on color { ColorAnimation { duration: Motion.fast } }
