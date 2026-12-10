@@ -32,7 +32,8 @@ Singleton {
     property int _pendingNightLightKelvin: 6500
     property bool _nightLightNeedsRestart: false
     property bool _externalNightLightRunning: false
-    property string nightLightBackend: ""         // "gammastep" | "wlsunset" | "hyprsunset" | ""
+    property int _nightLightRetryCount: 0
+    property string nightLightBackend: ""         // "wl-gammarelay-rs" | "hyprsunset" | "gammastep" | "wlsunset" | ""
     property bool desktopWidgetsVisible: true
     property bool desktopIconsVisible: true
     property bool desktopIconsSnapGrid: true
@@ -611,14 +612,23 @@ Singleton {
                     }
                     if (typeof data.dockWindowPreviews === "boolean") root.dockWindowPreviews = data.dockWindowPreviews;
                     if (typeof data.dockWindowTooltips === "boolean") root.dockWindowTooltips = data.dockWindowTooltips;
-                    if (typeof data.nightLightEnabled === "boolean") root.nightLightEnabled = data.nightLightEnabled;
+                    let nlChanged = false;
+                    if (typeof data.nightLightEnabled === "boolean" && data.nightLightEnabled !== root.nightLightEnabled) {
+                        root.nightLightEnabled = data.nightLightEnabled;
+                        nlChanged = true;
+                    }
                     if (Array.isArray(data.nightLightSchedule) && data.nightLightSchedule.length > 0) {
                         const valid = data.nightLightSchedule
                             .filter(s => s && typeof s.time === "string" && /^\d{1,2}:\d{2}$/.test(s.time) && typeof s.intensity === "number")
                             .map(s => ({ time: s.time, intensity: Math.max(0, Math.min(100, Math.round(s.intensity))) }));
-                        if (valid.length > 0) root.nightLightSchedule = valid;
+                        if (valid.length > 0 && JSON.stringify(valid) !== JSON.stringify(root.nightLightSchedule)) {
+                            root.nightLightSchedule = valid;
+                            nlChanged = true;
+                        }
                     }
-                    root.updateNightLight();
+                    if (!wasLoaded || nlChanged) {
+                        root.updateNightLight();
+                    }
                     if (typeof data.desktopWidgetsVisible === "boolean") root.desktopWidgetsVisible = data.desktopWidgetsVisible;
                     if (typeof data.desktopIconsVisible === "boolean") root.desktopIconsVisible = data.desktopIconsVisible;
                     if (typeof data.desktopIconsSnapGrid === "boolean") root.desktopIconsSnapGrid = data.desktopIconsSnapGrid;
@@ -847,9 +857,18 @@ Singleton {
         scheduleSave();
     }
 
+    function _isIpcNightLightBackend() {
+        return nightLightBackend === "wl-gammarelay-rs" || nightLightBackend === "hyprsunset";
+    }
+
+    function _quantizeNightLightKelvin(kelvin, step) {
+        if (kelvin >= 6450) return 6500;
+        return Math.max(1500, Math.min(6500, Math.round(kelvin / step) * step));
+    }
+
     function kelvinForIntensity(intensity) {
         const val = Math.max(0, Math.min(100, Number(intensity) || 0));
-        return Math.max(1500, Math.min(6500, Math.round((6500 - (val / 100.0) * 4300) / 50) * 50));
+        return _quantizeNightLightKelvin(6500 - (val / 100.0) * 4300, 50);
     }
 
     function _parseTimeMinutes(timeStr) {
@@ -867,23 +886,70 @@ Singleton {
     }
 
     function _buildNightLightCmd(k, smoothFade) {
-        if (nightLightBackend === "gammastep") {
+        if (nightLightBackend === "wl-gammarelay-rs") {
+            return ["wl-gammarelay-rs", "run"];
+        } else if (nightLightBackend === "hyprsunset") {
+            return ["hyprsunset"];
+        } else if (nightLightBackend === "gammastep") {
             return smoothFade
-                ? ["gammastep", "-m", "wayland", "-l", "0:0", "-t", k + ":" + k]
-                : ["gammastep", "-m", "wayland", "-r", "-l", "0:0", "-t", k + ":" + k];
+                ? ["gammastep", "-c", "/dev/null", "-m", "wayland", "-l", "0:0", "-t", k + ":" + k]
+                : ["gammastep", "-c", "/dev/null", "-m", "wayland", "-r", "-l", "0:0", "-t", k + ":" + k];
         } else if (nightLightBackend === "wlsunset") {
             return ["wlsunset", "-t", String(k), "-T", String(k + 1)];
-        } else if (nightLightBackend === "hyprsunset") {
-            return ["hyprsunset", "-t", String(k)];
         }
         return [];
+    }
+
+    function _applyIpcKelvin(k, withRetry) {
+        if (nightLightBackend === "wl-gammarelay-rs") {
+            if (withRetry) {
+                Quickshell.execDetached(["sh", "-c", "i=0; while [ $i -lt 10 ]; do busctl --user set-property rs.wl-gammarelay / rs.wl.gammarelay Temperature q " + k + " 2>/dev/null && exit 0; i=$((i+1)); sleep 0.15; done"]);
+            } else {
+                Quickshell.execDetached(["busctl", "--user", "set-property", "rs.wl-gammarelay", "/", "rs.wl.gammarelay", "Temperature", "q", String(k)]);
+            }
+        } else if (nightLightBackend === "hyprsunset") {
+            const cmdStr = k >= 6500 ? "hyprctl hyprsunset identity" : ("hyprctl hyprsunset temperature " + k);
+            if (withRetry) {
+                Quickshell.execDetached(["sh", "-c", "i=0; while [ $i -lt 10 ]; do " + cmdStr + " >/dev/null 2>&1 && exit 0; i=$((i+1)); sleep 0.15; done"]);
+            } else if (k >= 6500) {
+                Quickshell.execDetached(["hyprctl", "hyprsunset", "identity"]);
+            } else {
+                Quickshell.execDetached(["hyprctl", "hyprsunset", "temperature", String(k)]);
+            }
+        }
     }
 
     function _commitNightLightProc() {
         if (!nightLightBackend) return;
         const shouldRun = nightLightEnabled && _pendingNightLightKelvin < 6500;
+
+        if (_isIpcNightLightBackend()) {
+            const targetK = shouldRun ? _pendingNightLightKelvin : 6500;
+            if (!shouldRun) _nightLightRetryCount = 0;
+            if (!nightLightProc.running && !_externalNightLightRunning) {
+                if (!shouldRun) {
+                    _activeNightLightKelvin = 6500;
+                    return;
+                }
+                const cmd = _buildNightLightCmd(targetK, true);
+                if (cmd.length === 0) return;
+                _nightLightNeedsRestart = false;
+                _activeNightLightKelvin = targetK;
+                nightLightProc.command = cmd;
+                nightLightProc.running = true;
+                nightLightStableTimer.restart();
+                nightLightIpcApplyTimer.restart();
+                return;
+            }
+            if (_activeNightLightKelvin === targetK) return;
+            _activeNightLightKelvin = targetK;
+            _applyIpcKelvin(targetK, false);
+            return;
+        }
+
         if (!shouldRun) {
             _nightLightNeedsRestart = false;
+            _nightLightRetryCount = 0;
             _activeNightLightKelvin = 6500;
             if (nightLightProc.running) {
                 // SIGTERM lets gammastep fade smoothly back to 6500K
@@ -907,24 +973,31 @@ Singleton {
         if (_externalNightLightRunning) {
             _externalNightLightRunning = false;
             _nightLightNeedsRestart = true;
-            Quickshell.execDetached(["pkill", "-TERM", "-x", nightLightBackend]);
+            Quickshell.execDetached(["pkill", "-KILL", "-x", nightLightBackend]);
             nightLightRestartDelayTimer.restart();
             return;
         }
 
         if (nightLightProc.running) {
             _nightLightNeedsRestart = true;
-            nightLightProc.running = false;
+            // Kill immediately so gammastep does not fade back to 6500K between steps
+            if (typeof nightLightProc.signal === "function") {
+                nightLightProc.signal(9);
+            } else {
+                Quickshell.execDetached(["pkill", "-KILL", "-x", nightLightBackend]);
+            }
         } else {
             _nightLightNeedsRestart = false;
             _activeNightLightKelvin = _pendingNightLightKelvin;
             nightLightProc.command = cmd;
             nightLightProc.running = true;
+            nightLightStableTimer.restart();
         }
     }
 
     function applyNightLightKelvin(kelvin) {
-        const k = Math.max(1500, Math.min(6500, Math.round(kelvin / 50) * 50));
+        const step = _isIpcNightLightBackend() ? 50 : 200;
+        const k = _quantizeNightLightKelvin(kelvin, step);
         nightLightCurrentKelvin = k;
         _pendingNightLightKelvin = k;
         if (nightLightEnabled && nightLightProc.running && _activeNightLightKelvin === k) {
@@ -1026,31 +1099,44 @@ Singleton {
         command: [
             "sh", "-c",
             "B=none; " +
-            "if command -v gammastep >/dev/null 2>&1; then B=gammastep; " +
-            "elif command -v wlsunset >/dev/null 2>&1; then B=wlsunset; " +
-            "elif command -v hyprsunset >/dev/null 2>&1; then B=hyprsunset; fi; " +
-            "CUR=''; " +
-            "if [ \"$B\" = \"gammastep\" ]; then " +
-            "  CUR=$(pgrep -af '^gammastep' 2>/dev/null | grep -oE '\\-t [0-9]+:[0-9]+' | head -n1 | sed -E 's/-t ([0-9]+):.*/\\1/'); " +
-            "elif [ \"$B\" = \"wlsunset\" ]; then " +
-            "  CUR=$(pgrep -af '^wlsunset' 2>/dev/null | grep -oE '\\-t [0-9]+' | head -n1 | sed -E 's/-t ([0-9]+)/\\1/'); " +
+            "if command -v wl-gammarelay-rs >/dev/null 2>&1 && command -v busctl >/dev/null 2>&1; then B=wl-gammarelay-rs; " +
+            "elif [ -n \"$HYPRLAND_INSTANCE_SIGNATURE\" ] && command -v hyprsunset >/dev/null 2>&1; then B=hyprsunset; " +
+            "elif command -v gammastep >/dev/null 2>&1; then B=gammastep; " +
+            "elif command -v wlsunset >/dev/null 2>&1; then B=wlsunset; fi; " +
+            "for O in wl-gammarelay-rs hyprsunset gammastep wlsunset; do " +
+            "  if [ \"$O\" != \"$B\" ]; then pkill -TERM -f \"(^|/)$O( |$)\" 2>/dev/null || true; fi; " +
+            "done; " +
+            "CUR=''; EXT=0; " +
+            "if [ \"$B\" = \"wl-gammarelay-rs\" ]; then " +
+            "  if pgrep -af '(^|/)wl-gammarelay-rs( |$)' >/dev/null 2>&1; then EXT=1; fi; " +
             "elif [ \"$B\" = \"hyprsunset\" ]; then " +
-            "  CUR=$(pgrep -af '^hyprsunset' 2>/dev/null | grep -oE '\\-t [0-9]+' | head -n1 | sed -E 's/-t ([0-9]+)/\\1/'); " +
+            "  if pgrep -af '(^|/)hyprsunset( |$)' >/dev/null 2>&1; then EXT=1; fi; " +
+            "elif [ \"$B\" = \"gammastep\" ]; then " +
+            "  LINE=$(pgrep -af '(^|/)gammastep( |$)' 2>/dev/null | head -n1); " +
+            "  if [ -n \"$LINE\" ]; then EXT=1; CUR=$(printf '%s' \"$LINE\" | grep -oE '\\-t [0-9]+:[0-9]+' | head -n1 | sed -E 's/-t ([0-9]+):.*/\\1/'); fi; " +
+            "elif [ \"$B\" = \"wlsunset\" ]; then " +
+            "  LINE=$(pgrep -af '(^|/)wlsunset( |$)' 2>/dev/null | head -n1); " +
+            "  if [ -n \"$LINE\" ]; then EXT=1; CUR=$(printf '%s' \"$LINE\" | grep -oE '\\-t [0-9]+' | head -n1 | sed -E 's/-t ([0-9]+)/\\1/'); fi; " +
             "fi; " +
-            "printf '%s|%s\\n' \"$B\" \"$CUR\""
+            "printf '%s|%s|%s\\n' \"$B\" \"$EXT\" \"$CUR\""
         ]
         running: true
         stdout: SplitParser {
             onRead: line => {
                 const parts = line.trim().split("|");
                 const b = parts[0] || "";
-                const curK = parseInt(parts[1] || "", 10);
-                root.nightLightBackend = (b === "gammastep" || b === "wlsunset" || b === "hyprsunset") ? b : "";
-                if (!isNaN(curK) && curK >= 1500 && curK < 6500) {
-                    root._activeNightLightKelvin = curK;
+                const ext = parts[1] === "1";
+                const curK = parseInt(parts[2] || "", 10);
+                root.nightLightBackend = (b === "wl-gammarelay-rs" || b === "hyprsunset" || b === "gammastep" || b === "wlsunset") ? b : "";
+                if (ext) {
                     root._externalNightLightRunning = true;
+                    if (!isNaN(curK) && curK >= 1500 && curK < 6500) {
+                        root._activeNightLightKelvin = curK;
+                    } else {
+                        root._activeNightLightKelvin = -1;
+                    }
                 }
-                if (root.nightLightEnabled) root.updateNightLight();
+                if (root.nightLightEnabled || ext) root.updateNightLight();
             }
         }
     }
@@ -1059,7 +1145,54 @@ Singleton {
         id: nightLightProc
         onExited: {
             if (root._nightLightNeedsRestart && root.nightLightEnabled && root._pendingNightLightKelvin < 6500) {
-                nightLightRestartDelayTimer.restart();
+                root._nightLightNeedsRestart = false;
+                root._activeNightLightKelvin = root._pendingNightLightKelvin;
+                const cmd = root._buildNightLightCmd(root._pendingNightLightKelvin, false);
+                if (cmd.length > 0) {
+                    nightLightProc.command = cmd;
+                    nightLightProc.running = true;
+                    nightLightStableTimer.restart();
+                }
+            } else {
+                root._activeNightLightKelvin = 6500;
+                if (root.nightLightEnabled && root._pendingNightLightKelvin < 6500 && root._nightLightRetryCount < 5) {
+                    root._nightLightRetryCount += 1;
+                    nightLightRetryTimer.interval = 1000 * root._nightLightRetryCount;
+                    nightLightRetryTimer.restart();
+                }
+            }
+        }
+    }
+
+    Timer {
+        id: nightLightIpcApplyTimer
+        interval: 250
+        repeat: false
+        onTriggered: {
+            if (root._isIpcNightLightBackend() && root.nightLightEnabled) {
+                root._applyIpcKelvin(root._pendingNightLightKelvin, true);
+            }
+        }
+    }
+
+    Timer {
+        id: nightLightStableTimer
+        interval: 5000
+        repeat: false
+        onTriggered: {
+            if (nightLightProc.running) {
+                root._nightLightRetryCount = 0;
+            }
+        }
+    }
+
+    Timer {
+        id: nightLightRetryTimer
+        interval: 1000
+        repeat: false
+        onTriggered: {
+            if (root.nightLightEnabled && root._pendingNightLightKelvin < 6500 && !nightLightProc.running) {
+                root._commitNightLightProc();
             }
         }
     }
@@ -1072,7 +1205,7 @@ Singleton {
             if (root._nightLightNeedsRestart && root.nightLightEnabled && root._pendingNightLightKelvin < 6500 && !nightLightProc.running) {
                 root._nightLightNeedsRestart = false;
                 root._activeNightLightKelvin = root._pendingNightLightKelvin;
-                const cmd = root._buildNightLightCmd(root._pendingNightLightKelvin, true);
+                const cmd = root._buildNightLightCmd(root._pendingNightLightKelvin, false);
                 if (cmd.length > 0) {
                     nightLightProc.command = cmd;
                     nightLightProc.running = true;
