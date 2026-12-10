@@ -882,8 +882,13 @@ Singleton {
         if (!shouldRun) {
             _nightLightNeedsRestart = false;
             _activeNightLightKelvin = 6500;
-            if (nightLightProc.running) nightLightProc.running = false;
-            else Quickshell.execDetached(["pkill", "-x", nightLightBackend]);
+            if (nightLightProc.running) {
+                // SIGTERM lets gammastep fade smoothly back to 6500K
+                nightLightProc.running = false;
+            } else if (_externalNightLightRunning) {
+                _externalNightLightRunning = false;
+                Quickshell.execDetached(["pkill", "-TERM", "-x", nightLightBackend]);
+            }
             return;
         }
 
@@ -898,7 +903,10 @@ Singleton {
 
         if (_externalNightLightRunning) {
             _externalNightLightRunning = false;
-            Quickshell.execDetached(["pkill", "-x", nightLightBackend]);
+            _nightLightNeedsRestart = true;
+            Quickshell.execDetached(["pkill", "-TERM", "-x", nightLightBackend]);
+            nightLightRestartDelayTimer.restart();
+            return;
         }
 
         if (nightLightProc.running) {
@@ -1048,9 +1056,20 @@ Singleton {
         id: nightLightProc
         onExited: {
             if (root._nightLightNeedsRestart && root.nightLightEnabled && root._pendingNightLightKelvin < 6500) {
+                nightLightRestartDelayTimer.restart();
+            }
+        }
+    }
+
+    Timer {
+        id: nightLightRestartDelayTimer
+        interval: 80
+        repeat: false
+        onTriggered: {
+            if (root._nightLightNeedsRestart && root.nightLightEnabled && root._pendingNightLightKelvin < 6500 && !nightLightProc.running) {
                 root._nightLightNeedsRestart = false;
                 root._activeNightLightKelvin = root._pendingNightLightKelvin;
-                const cmd = root._buildNightLightCmd(root._pendingNightLightKelvin, false);
+                const cmd = root._buildNightLightCmd(root._pendingNightLightKelvin, true);
                 if (cmd.length > 0) {
                     nightLightProc.command = cmd;
                     nightLightProc.running = true;
