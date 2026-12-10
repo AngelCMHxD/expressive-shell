@@ -303,8 +303,18 @@ Singleton {
         );
     }
 
+    function _resolveIconName(name) {
+        if (!name) return "";
+        const s = String(name).trim();
+        if (!s) return "";
+        if (s.startsWith("/")) return "file://" + s;
+        if (s.startsWith("file://") || s.startsWith("image://")) return s;
+        return Quickshell.iconPath(s, true) || "";
+    }
+
     function iconForAppId(appId) {
-        if (!appId) return Quickshell.iconPath("application-x-executable", true);
+        const fallback = _resolveIconName("application-x-executable") || _resolveIconName("system-run") || "";
+        if (!appId) return fallback;
 
         const overrides = {
             "com.discord.libdiscord": "discord",
@@ -313,22 +323,33 @@ Singleton {
             "dev.zed.Zed": "zed",
             "md.obsidian.Obsidian": "obsidian",
             "spotify": "spotify-launcher",
-            "slick": "slack"
+            "slick": "slack",
+            "reaper": "cockos-reaper"
         };
 
-        const entry = DesktopEntries.heuristicLookup(appId);
+        const raw = String(appId).trim();
+        const low = raw.toLowerCase();
+
+        const entry = DesktopEntries.heuristicLookup(raw) || DesktopEntries.heuristicLookup(low);
         if (entry && entry.icon) {
-            const p = Quickshell.iconPath(entry.icon, true);
+            const p = _resolveIconName(entry.icon);
             if (p) return p;
         }
 
-        if (overrides[appId]) {
-            const p = Quickshell.iconPath(overrides[appId], true);
+        const ov = overrides[raw] || overrides[low];
+        if (ov) {
+            const p = _resolveIconName(ov);
             if (p) return p;
         }
 
-        const direct = Quickshell.iconPath(appId, true) || Quickshell.iconPath(appId.toLowerCase(), true);
-        return direct || Quickshell.iconPath("application-x-executable", true);
+        const base = raw.indexOf(".") !== -1 ? raw.split(".").pop() : "";
+        const candidates = [raw, low, base, base.toLowerCase()];
+        for (let i = 0; i < candidates.length; i++) {
+            const p = _resolveIconName(candidates[i]);
+            if (p) return p;
+        }
+
+        return fallback;
     }
 
     function launchAppId(appId) {
