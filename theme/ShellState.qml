@@ -91,6 +91,7 @@ Singleton {
 
     // Hidden system tray app IDs (persisted in settings.json)
     property var hiddenTrayIds: []
+    property bool showHideFromBarOption: true
 
     // App launch frequency counts for Launcher sorting (persisted in settings.json)
     property var appLaunchCounts: ({})
@@ -660,6 +661,7 @@ Singleton {
                     if (Array.isArray(data.hiddenTrayIds)) {
                         root.hiddenTrayIds = data.hiddenTrayIds;
                     }
+                    if (typeof data.showHideFromBarOption === "boolean") root.showHideFromBarOption = data.showHideFromBarOption;
                     if (data.appLaunchCounts && typeof data.appLaunchCounts === "object" && !Array.isArray(data.appLaunchCounts)) {
                         root.appLaunchCounts = data.appLaunchCounts;
                     }
@@ -761,6 +763,7 @@ Singleton {
             recentEmojis: root.recentEmojis,
             enabledTemplates: root.enabledTemplates,
             hiddenTrayIds: root.hiddenTrayIds,
+            showHideFromBarOption: root.showHideFromBarOption,
             appLaunchCounts: root.appLaunchCounts,
             desktopWidgets: root.desktopWidgets,
             qsTiles: root.qsTiles,
@@ -1198,6 +1201,7 @@ Singleton {
     }
     onEnabledTemplatesChanged: scheduleSave()
     onHiddenTrayIdsChanged: scheduleSave()
+    onShowHideFromBarOptionChanged: scheduleSave()
     onQsTilesChanged: scheduleSave()
     onTopBarItemsChanged: scheduleSave()
 

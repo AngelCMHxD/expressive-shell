@@ -334,7 +334,7 @@ PanelWindow {
 
                 // Divider before Hide action (root level only)
                 Rectangle {
-                    visible: trayMenuWin.menuStack.length === 0 && entriesRep.count > 0
+                    visible: trayMenuWin.menuStack.length === 0 && entriesRep.count > 0 && ShellState.showHideFromBarOption
                     Layout.fillWidth: true
                     Layout.preferredHeight: 1
                     Layout.leftMargin: 10
@@ -346,7 +346,7 @@ PanelWindow {
 
                 // Hide from top bar (root level only)
                 Rectangle {
-                    visible: trayMenuWin.menuStack.length === 0
+                    visible: trayMenuWin.menuStack.length === 0 && ShellState.showHideFromBarOption
                     Layout.fillWidth: true
                     Layout.preferredHeight: 34
                     radius: 11
