@@ -693,6 +693,10 @@ Scope {
                                             lockScope.statusMessage = "";
                                             lockScope.isError = false;
                                         }
+                                        Keys.onTabPressed: (event) => {
+                                            event.accepted = true;
+                                            powerRow.handleTab();
+                                        }
                                     }
 
                                     MouseArea {
@@ -983,24 +987,94 @@ Scope {
                 spacing: 10
 
                 property string pendingAction: ""
+                property int focusedIndex: -1
+                property bool confirmFocused: false
 
                 function runAction(action) {
                     powerRow.pendingAction = "";
+                    powerRow.confirmFocused = false;
+                    powerRow.focusedIndex = -1;
                     if (action === "suspend") SystemStatus.suspendSystem();
                     else if (action === "reboot") SystemStatus.rebootSystem();
                     else if (action === "poweroff") SystemStatus.poweroffSystem();
+                }
+
+                function handleTab() {
+                    if (powerRow.pendingAction !== "") {
+                        if (!powerRow.confirmFocused) {
+                            powerRow.confirmFocused = true;
+                            confirmDismissTimer.restart();
+                            return;
+                        }
+                        powerRow.pendingAction = "";
+                        powerRow.confirmFocused = false;
+                    }
+                    if (powerRow.focusedIndex < 2) {
+                        powerRow.focusedIndex += 1;
+                    } else {
+                        powerRow.focusedIndex = -1;
+                    }
+                    if (powerRow.focusedIndex === -1) {
+                        pwInput.forceActiveFocus();
+                    } else {
+                        powerRow.forceActiveFocus();
+                    }
+                }
+
+                function handleEnter() {
+                    if (powerRow.focusedIndex < 0 || powerRow.focusedIndex >= 3) return;
+                    const actions = ["suspend", "reboot", "poweroff"];
+                    const action = actions[powerRow.focusedIndex];
+                    if (powerRow.pendingAction === action) {
+                        if (powerRow.confirmFocused) {
+                            powerRow.runAction(action);
+                        } else {
+                            confirmDismissTimer.restart();
+                        }
+                    } else {
+                        powerRow.pendingAction = action;
+                        powerRow.confirmFocused = false;
+                        confirmDismissTimer.restart();
+                    }
+                }
+
+                Keys.onTabPressed: (event) => {
+                    event.accepted = true;
+                    powerRow.handleTab();
+                }
+                Keys.onReturnPressed: (event) => {
+                    event.accepted = true;
+                    powerRow.handleEnter();
+                }
+                Keys.onEnterPressed: (event) => {
+                    event.accepted = true;
+                    powerRow.handleEnter();
+                }
+                Keys.onEscapePressed: (event) => {
+                    event.accepted = true;
+                    powerRow.pendingAction = "";
+                    powerRow.confirmFocused = false;
+                    powerRow.focusedIndex = -1;
+                    pwInput.forceActiveFocus();
                 }
 
                 // Auto-dismiss the confirmation if left untouched
                 Timer {
                     id: confirmDismissTimer
                     interval: 5000
-                    onTriggered: powerRow.pendingAction = ""
+                    onTriggered: {
+                        powerRow.pendingAction = "";
+                        powerRow.confirmFocused = false;
+                    }
                 }
 
                 Connections {
                     target: ShellState
-                    function onLockedChanged() { powerRow.pendingAction = ""; }
+                    function onLockedChanged() {
+                        powerRow.pendingAction = "";
+                        powerRow.confirmFocused = false;
+                        powerRow.focusedIndex = -1;
+                    }
                 }
 
                 Repeater {
@@ -1013,16 +1087,18 @@ Scope {
                     delegate: Rectangle {
                         id: powerPill
                         required property var modelData
+                        required property int index
                         readonly property bool isDanger: modelData.action === "poweroff"
                         readonly property bool confirming: powerRow.pendingAction === modelData.action
+                        readonly property bool isFocused: powerRow.focusedIndex === index
                         Layout.preferredWidth: 40
                         Layout.preferredHeight: 40
                         radius: pm.pressed ? 12 : 20
-                        color: (pm.containsMouse || confirming)
+                        color: (pm.containsMouse || confirming || isFocused)
                             ? (isDanger ? Theme.error : Theme.primaryContainer)
                             : Theme.alpha(Theme.surfaceContainerHigh, 0.8)
-                        border.width: 1
-                        border.color: Theme.glassBorder
+                        border.width: isFocused ? 2 : 1
+                        border.color: isFocused ? (isDanger ? Theme.fgError : Theme.primary) : Theme.glassBorder
 
                         scale: pm.pressed ? 0.92 : 1.0
                         Behavior on scale { SpringAnimation { spring: Motion.spatialSpring; damping: Motion.spatialDamping } }
@@ -1031,7 +1107,7 @@ Scope {
                         Text {
                             anchors.centerIn: parent
                             text: modelData.icon
-                            color: (pm.containsMouse || powerPill.confirming) && powerPill.isDanger ? Theme.fgError : Theme.fgSurface
+                            color: (pm.containsMouse || powerPill.confirming || powerPill.isFocused) && powerPill.isDanger ? Theme.fgError : Theme.fgSurface
                             font.family: Theme.fontMono
                             font.pixelSize: 17
                         }
@@ -1086,6 +1162,7 @@ Scope {
                                 }
 
                                 Rectangle {
+                                    readonly property bool isConfirmFocused: powerPill.confirming && powerRow.confirmFocused
                                     Layout.alignment: Qt.AlignHCenter
                                     Layout.preferredHeight: 34
                                     Layout.preferredWidth: confirmRow.implicitWidth + 28
@@ -1093,6 +1170,10 @@ Scope {
                                     color: powerPill.isDanger
                                         ? (confirmM.containsMouse ? Qt.lighter(Theme.error, 1.12) : Theme.error)
                                         : (confirmM.containsMouse ? Qt.lighter(Theme.primary, 1.12) : Theme.primary)
+                                    border.width: isConfirmFocused ? 2 : 0
+                                    border.color: Theme.fgSurface
+                                    scale: isConfirmFocused ? 1.04 : 1.0
+                                    Behavior on scale { SpringAnimation { spring: Motion.spatialSpring; damping: Motion.spatialDamping } }
                                     Behavior on color { ColorAnimation { duration: Motion.fast } }
                                     Behavior on radius { NumberAnimation { duration: Motion.fast } }
 
