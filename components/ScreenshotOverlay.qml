@@ -589,6 +589,7 @@ PanelWindow {
             property bool ctrlHeld: false
             property bool moving: false
             property bool snappedOnPress: false
+            property var pendingSnapWindow: null
             property bool cancelledByRightClick: false
             property real moveOffX: 0
             property real moveOffY: 0
@@ -673,16 +674,13 @@ PanelWindow {
                     } else if (!shotWin.hasSelection && ShellState.screenshotWindowSnap && shotWin.hoveredWindow) {
                         moving = false;
                         snappedOnPress = true;
+                        pendingSnapWindow = shotWin.hoveredWindow;
                         startX = mouse.x;
                         startY = mouse.y;
                         lastMouseX = mouse.x;
                         lastMouseY = mouse.y;
-                        shotWin.selX = shotWin.hoveredWindow.x;
-                        shotWin.selY = shotWin.hoveredWindow.y;
-                        shotWin.selW = shotWin.hoveredWindow.w;
-                        shotWin.selH = shotWin.hoveredWindow.h;
-                        shotWin.hasSelection = true;
-                        shotWin.hoveredWindow = null;
+                        shiftHeld = ShellState.screenshotShiftMove && !!(mouse.modifiers & Qt.ShiftModifier);
+                        ctrlHeld = ShellState.screenshotCtrlSquare && !!(mouse.modifiers & Qt.ControlModifier);
                     } else {
                         moving = false;
                         snappedOnPress = false;
@@ -736,6 +734,15 @@ PanelWindow {
                     if (snappedOnPress) {
                         if (Math.hypot(mouse.x - startX, mouse.y - startY) <= 6) return;
                         snappedOnPress = false;
+                        pendingSnapWindow = null;
+                        shotWin.hoveredWindow = null;
+                        shotWin.springEnabled = false;
+                        shotWin.selX = startX;
+                        shotWin.selY = startY;
+                        shotWin.selW = 0;
+                        shotWin.selH = 0;
+                        shotWin.hasSelection = true;
+                        shotWin.springEnabled = true;
                     }
                     if (moving) {
                         shotWin.selX = Math.max(0, Math.min(rootItem.width - shotWin.selW, mouse.x - moveOffX));
@@ -776,10 +783,22 @@ PanelWindow {
             onExited: shotWin.hoveredWindow = null
 
             onReleased: mouse => {
+                const snapWin = snappedOnPress ? pendingSnapWindow : null;
                 snappedOnPress = false;
+                pendingSnapWindow = null;
                 if (cancelledByRightClick) {
                     if (!(mouse.buttons & Qt.LeftButton)) cancelledByRightClick = false;
                     return;
+                }
+                if (snapWin && shotWin.activeTool === "select") {
+                    shotWin.springEnabled = false;
+                    shotWin.selX = snapWin.x;
+                    shotWin.selY = snapWin.y;
+                    shotWin.selW = snapWin.w;
+                    shotWin.selH = snapWin.h;
+                    shotWin.hasSelection = true;
+                    shotWin.hoveredWindow = null;
+                    shotWin.springEnabled = true;
                 }
                 if (shotWin.currentStroke) {
                     shotWin.annotations = [...shotWin.annotations, shotWin.currentStroke];
