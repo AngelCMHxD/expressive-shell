@@ -134,8 +134,8 @@ PanelWindow {
         // 2. Insert new items or move existing items into sorted position
         for (let targetIdx = 0; targetIdx < next.length; targetIdx++) {
             const app = next[targetIdx];
-            const iconPath = (app.icon && Quickshell.iconPath(app.icon, true))
-                || Umbriel.iconForAppId(app.id);
+            const iconPath = Umbriel.iconForAppId(app.id)
+                || Umbriel._resolveIconName(app.icon);
 
             let curIdx = -1;
             for (let j = targetIdx; j < appModel.count; j++) {
@@ -507,6 +507,11 @@ PanelWindow {
                                     smooth: true
                                     mipmap: true
                                     source: appCell.appIcon
+                                    onStatusChanged: {
+                                        if (status === Image.Error && String(source) !== "image://icon/application-x-executable") {
+                                            source = "image://icon/application-x-executable";
+                                        }
+                                    }
                                 }
 
                                 Item {

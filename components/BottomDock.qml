@@ -515,6 +515,11 @@ PanelWindow {
                             smooth: true
                             mipmap: true
                             source: Umbriel.iconForAppId(pinnedItem.modelData)
+                            onStatusChanged: {
+                                if (status === Image.Error && String(source) !== "image://icon/application-x-executable") {
+                                    source = "image://icon/application-x-executable";
+                                }
+                            }
                         }
                         // Multi-window count badge (top-right) when > 1 window is open
                         Rectangle {
@@ -644,6 +649,11 @@ PanelWindow {
                             smooth: true
                             mipmap: true
                             source: Umbriel.iconForAppId(runItem.modelData)
+                            onStatusChanged: {
+                                if (status === Image.Error && String(source) !== "image://icon/application-x-executable") {
+                                    source = "image://icon/application-x-executable";
+                                }
+                            }
                         }
                         // Multi-window count badge (top-right) when > 1 window is open
                         Rectangle {

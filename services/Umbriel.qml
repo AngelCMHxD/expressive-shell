@@ -315,7 +315,8 @@ Singleton {
     function iconForAppId(appId) {
         const fallback = _resolveIconName("application-x-executable")
             || _resolveIconName("system-run")
-            || Quickshell.iconPath("application-x-executable", true)
+            || _resolveIconName("application-default-icon")
+            || _resolveIconName("exec")
             || "";
         if (!appId) return fallback;
 
@@ -327,21 +328,22 @@ Singleton {
             "md.obsidian.Obsidian": "obsidian",
             "spotify": "spotify-launcher",
             "slick": "slack",
-            "reaper": "cockos-reaper"
+            "reaper": "cockos-reaper",
+            "sunbird": "thunderbird"
         };
 
         const raw = String(appId).trim();
         const low = raw.toLowerCase();
 
-        const entry = DesktopEntries.heuristicLookup(raw) || DesktopEntries.heuristicLookup(low);
-        if (entry && entry.icon) {
-            const p = _resolveIconName(entry.icon);
-            if (p) return p;
-        }
-
         const ov = overrides[raw] || overrides[low];
         if (ov) {
             const p = _resolveIconName(ov);
+            if (p) return p;
+        }
+
+        const entry = DesktopEntries.heuristicLookup(raw) || DesktopEntries.heuristicLookup(low);
+        if (entry && entry.icon) {
+            const p = _resolveIconName(entry.icon);
             if (p) return p;
         }
 
