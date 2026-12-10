@@ -566,12 +566,23 @@ PanelWindow {
                     "notifications": bellPill,
                     "status": statusPill
                 };
+                const desired = [];
                 for (const id of ShellState.topBarItems) {
-                    const item = map[id];
-                    if (item) {
-                        item.parent = null;
-                        item.parent = rightRow;
-                    }
+                    if (map[id]) desired.push(map[id]);
+                }
+                const current = [];
+                for (let i = 0; i < rightRow.children.length; i++) {
+                    const ch = rightRow.children[i];
+                    if (desired.indexOf(ch) !== -1) current.push(ch);
+                }
+                let same = current.length === desired.length;
+                for (let i = 0; same && i < desired.length; i++) {
+                    if (current[i] !== desired[i]) same = false;
+                }
+                if (same) return;
+                for (const item of desired) {
+                    item.parent = null;
+                    item.parent = rightRow;
                 }
             }
 
@@ -589,9 +600,11 @@ PanelWindow {
                 readonly property bool isBright: mediaOpen || Media.isPlaying
                 readonly property bool showPlayBtn: mediaPillM.containsMouse || mediaPlayM.containsMouse
 
-                visible: ShellState.isTopBarItemEnabled("media") && Media.hasPlayer && Media.title.length > 0
+                readonly property bool shown: ShellState.isTopBarItemEnabled("media") && Media.hasPlayer && Media.title.length > 0
+                visible: opacity > 0.01 || Layout.preferredWidth > 1
+                opacity: shown ? 1.0 : 0.0
                 Layout.preferredHeight: 24
-                Layout.preferredWidth: Math.min(184, mediaPillRow.implicitWidth + 14)
+                Layout.preferredWidth: shown ? Math.min(184, mediaPillRow.implicitWidth + 14) : 0
                 radius: 12
                 color: mediaOpen
                     ? Theme.primary
@@ -602,9 +615,10 @@ PanelWindow {
                     : (Media.isPlaying ? Theme.alpha(Theme.primary, 0.35) : Theme.alpha(Theme.fgSurface, 0.28))
                 contentUnderBorder: true
 
-                scale: mediaPillM.pressed ? 0.95 : 1.0
+                scale: !shown ? 0.85 : (mediaPillM.pressed ? 0.95 : 1.0)
+                Behavior on opacity { NumberAnimation { duration: Motion.fast; easing.type: Easing.OutCubic } }
                 Behavior on scale { SpringAnimation { spring: Motion.spatialSpring; damping: Motion.spatialDamping } }
-                Behavior on Layout.preferredWidth { SpringAnimation { spring: Motion.morphSpring; damping: Motion.morphDamping } }
+                Behavior on Layout.preferredWidth { SpringAnimation { spring: Motion.morphSpring; damping: Motion.morphDamping; epsilon: 0.5 } }
                 Behavior on color { ColorAnimation { duration: Motion.fast } }
                 Behavior on border.color { ColorAnimation { duration: Motion.fast } }
 
@@ -856,52 +870,81 @@ PanelWindow {
             // Background apps / System Tray (left-click activates, right-click opens themed M3E menu, middle-click hides)
             Row {
                 id: trayRow
-                visible: ShellState.isTopBarItemEnabled("tray") && trayRepeater.count > 0
-                spacing: 4
+                readonly property bool shown: ShellState.isTopBarItemEnabled("tray") && trayRepeater.count > 0
+                visible: opacity > 0.01 || Layout.preferredWidth > 1
+                opacity: shown ? 1.0 : 0.0
+                scale: shown ? 1.0 : 0.75
+                Layout.preferredWidth: shown ? implicitWidth : 0
+                clip: true
+                spacing: 0
                 Layout.alignment: Qt.AlignVCenter
+                Behavior on Layout.preferredWidth { SpringAnimation { spring: Motion.morphSpring; damping: Motion.morphDamping; epsilon: 0.5 } }
+                Behavior on opacity { NumberAnimation { duration: Motion.fast; easing.type: Easing.OutCubic } }
+                Behavior on scale { SpringAnimation { spring: Motion.popSpring; damping: Motion.popDamping; epsilon: 0.01 } }
+                move: Transition {
+                    NumberAnimation { properties: "x"; duration: Motion.medium; easing.type: Easing.OutCubic }
+                }
 
                 Repeater {
                     id: trayRepeater
                     model: SystemTray.items
 
-                    delegate: Rectangle {
-                        id: trayBtn
+                    delegate: Item {
+                        id: traySlot
                         required property var modelData
                         readonly property string itemId: String(modelData.id || modelData.title || "")
                         readonly property bool hiddenByUser: ShellState.isTrayHidden(itemId)
+                        property bool entered: false
+                        readonly property bool shown: !hiddenByUser && entered
 
-                        visible: !hiddenByUser
-                        width: visible ? 22 : 0
+                        Component.onCompleted: entered = true
+
+                        visible: opacity > 0.01 || width > 0.5
+                        width: shown ? 26 : 0
                         height: 22
-                        radius: 11
-                        color: trayM.containsMouse ? Theme.alpha(Theme.surfaceContainerHigh, 0.75) : "transparent"
-                        Behavior on color { ColorAnimation { duration: Motion.fast } }
+                        opacity: shown ? 1.0 : 0.0
+                        scale: shown ? 1.0 : 0.5
+                        clip: true
 
-                        Image {
+                        Behavior on width { SpringAnimation { spring: Motion.morphSpring; damping: Motion.morphDamping; epsilon: 0.5 } }
+                        Behavior on opacity { NumberAnimation { duration: Motion.fast; easing.type: Easing.OutCubic } }
+                        Behavior on scale { SpringAnimation { spring: Motion.popSpring; damping: Motion.popDamping; epsilon: 0.01 } }
+
+                        Rectangle {
+                            id: trayBtn
                             anchors.centerIn: parent
-                            width: 15
-                            height: 15
-                            sourceSize.width: 30
-                            sourceSize.height: 30
-                            smooth: true
-                            mipmap: true
-                            source: trayBtn.modelData.icon || ""
-                        }
+                            width: 22
+                            height: 22
+                            radius: 11
+                            color: trayM.containsMouse ? Theme.alpha(Theme.surfaceContainerHigh, 0.75) : "transparent"
+                            Behavior on color { ColorAnimation { duration: Motion.fast } }
 
-                        MouseArea {
-                            id: trayM
-                            anchors.fill: parent
-                            hoverEnabled: true
-                            cursorShape: Qt.PointingHandCursor
-                            acceptedButtons: Qt.LeftButton | Qt.RightButton | Qt.MiddleButton
-                            onClicked: mouse => {
-                                if (mouse.button === Qt.MiddleButton || (mouse.button === Qt.RightButton && (mouse.modifiers & Qt.ShiftModifier))) {
-                                    ShellState.toggleHideTray(trayBtn.itemId);
-                                } else if (mouse.button === Qt.RightButton || trayBtn.modelData.onlyMenu) {
-                                    const pt = trayBtn.mapToItem(null, trayBtn.width / 2, trayBtn.height);
-                                    ShellState.openTrayMenu(trayBtn.modelData, trayBtn.itemId, pt.x);
-                                } else {
-                                    trayBtn.modelData.activate();
+                            Image {
+                                anchors.centerIn: parent
+                                width: 15
+                                height: 15
+                                sourceSize.width: 30
+                                sourceSize.height: 30
+                                smooth: true
+                                mipmap: true
+                                source: traySlot.modelData.icon || ""
+                            }
+
+                            MouseArea {
+                                id: trayM
+                                anchors.fill: parent
+                                hoverEnabled: true
+                                cursorShape: Qt.PointingHandCursor
+                                acceptedButtons: Qt.LeftButton | Qt.RightButton | Qt.MiddleButton
+                                onClicked: mouse => {
+                                    if (mouse.button === Qt.MiddleButton || (mouse.button === Qt.RightButton && (mouse.modifiers & Qt.ShiftModifier))) {
+                                        ShellState.toggleHideTray(traySlot.itemId);
+                                    } else if (mouse.button === Qt.RightButton || traySlot.modelData.onlyMenu) {
+                                        const pt = trayBtn.mapToItem(null, trayBtn.width / 2, trayBtn.height);
+                                        ShellState.openTrayMenu(traySlot.modelData, traySlot.itemId, pt.x);
+                                    } else {
+                                        traySlot.modelData.activate();
+                                    }
                                 }
                             }
                         }
@@ -912,16 +955,23 @@ PanelWindow {
             // Expressive Shell Keyboard Layout Indicator (shown only when > 1 layout is configured)
             Rectangle {
                 id: kbPill
-                visible: ShellState.isTopBarItemEnabled("keyboard") && Umbriel.hasMultipleKeyboardLayouts
+                readonly property bool shown: ShellState.isTopBarItemEnabled("keyboard") && Umbriel.hasMultipleKeyboardLayouts
+                visible: opacity > 0.01 || Layout.preferredWidth > 1
+                opacity: shown ? 1.0 : 0.0
+                scale: shown ? 1.0 : 0.75
+                clip: true
                 readonly property bool kbOpen: ShellState.activeOverlay === "keyboard" && Umbriel.isOverlayOutput(modelData)
 
-                Layout.preferredWidth: Math.max(24, kbCodeTxt.implicitWidth + 10)
+                Layout.preferredWidth: shown ? Math.max(24, kbCodeTxt.implicitWidth + 10) : 0
                 Layout.preferredHeight: 24
                 radius: 12
                 color: kbOpen
                     ? Theme.primary
                     : (kbBarMouse.containsMouse ? Theme.alpha(Theme.surfaceContainerHigh, 0.75) : "transparent")
 
+                Behavior on Layout.preferredWidth { SpringAnimation { spring: Motion.morphSpring; damping: Motion.morphDamping; epsilon: 0.5 } }
+                Behavior on opacity { NumberAnimation { duration: Motion.fast; easing.type: Easing.OutCubic } }
+                Behavior on scale { SpringAnimation { spring: Motion.popSpring; damping: Motion.popDamping; epsilon: 0.01 } }
                 Behavior on color { ColorAnimation { duration: Motion.fast } }
 
                 Text {
@@ -954,16 +1004,23 @@ PanelWindow {
             // Notification Bell icon with unread dot (Expressive Shell style, highlights in primary circle when open)
             Rectangle {
                 id: bellPill
-                visible: ShellState.isTopBarItemEnabled("notifications")
+                readonly property bool shown: ShellState.isTopBarItemEnabled("notifications")
+                visible: opacity > 0.01 || Layout.preferredWidth > 1
+                opacity: shown ? 1.0 : 0.0
+                scale: shown ? 1.0 : 0.75
+                clip: true
                 readonly property bool notifOpen: ShellState.activeOverlay === "notifications" && Umbriel.isOverlayOutput(modelData)
 
-                Layout.preferredWidth: 24
+                Layout.preferredWidth: shown ? 24 : 0
                 Layout.preferredHeight: 24
                 radius: 12
                 color: notifOpen
                     ? Theme.primary
                     : (bellMouse.containsMouse ? Theme.alpha(Theme.surfaceContainerHigh, 0.75) : "transparent")
 
+                Behavior on Layout.preferredWidth { SpringAnimation { spring: Motion.morphSpring; damping: Motion.morphDamping; epsilon: 0.5 } }
+                Behavior on opacity { NumberAnimation { duration: Motion.fast; easing.type: Easing.OutCubic } }
+                Behavior on scale { SpringAnimation { spring: Motion.popSpring; damping: Motion.popDamping; epsilon: 0.01 } }
                 Behavior on color { ColorAnimation { duration: Motion.fast } }
 
                 Canvas {
@@ -1021,73 +1078,122 @@ PanelWindow {
             // Expressive Shell / Android 17 Status Cluster (opens Quick Settings; right-click cycles dock)
             Rectangle {
                 id: statusPill
-                visible: ShellState.isTopBarItemEnabled("status")
+                readonly property bool shown: ShellState.isTopBarItemEnabled("status")
+                visible: opacity > 0.01 || Layout.preferredWidth > 1
+                opacity: shown ? 1.0 : 0.0
+                scale: shown ? 1.0 : 0.75
+                clip: true
                 readonly property bool qsOpen: ShellState.activeOverlay === "quicksettings" && Umbriel.isOverlayOutput(modelData)
                 readonly property color iconFg: qsOpen ? Theme.fgPrimary : Theme.fgSurface
 
                 Layout.preferredHeight: 24
-                Layout.preferredWidth: statusRow.implicitWidth + 14
+                Layout.preferredWidth: shown ? (statusRow.implicitWidth + 14) : 0
                 radius: 12
                 color: qsOpen
                     ? Theme.primary
                     : (statusMouse.containsMouse ? Theme.alpha(Theme.surfaceContainerHigh, 0.75) : "transparent")
 
+                Behavior on Layout.preferredWidth { SpringAnimation { spring: Motion.morphSpring; damping: Motion.morphDamping; epsilon: 0.5 } }
+                Behavior on opacity { NumberAnimation { duration: Motion.fast; easing.type: Easing.OutCubic } }
+                Behavior on scale { SpringAnimation { spring: Motion.popSpring; damping: Motion.popDamping; epsilon: 0.01 } }
                 Behavior on color { ColorAnimation { duration: Motion.fast } }
 
-                RowLayout {
+                Row {
                     id: statusRow
                     anchors.centerIn: parent
-                    spacing: 7
+                    spacing: 0
+
+                    component StatusIconSlot: Item {
+                        id: slot
+                        property bool shown: true
+                        property real contentW: 14
+                        property real gapAfter: 7
+                        property real gapBefore: 0
+                        default property alias content: inner.data
+
+                        visible: opacity > 0.01 || width > 0.5
+                        height: 16
+                        width: shown ? (gapBefore + contentW + gapAfter) : 0
+                        opacity: shown ? 1.0 : 0.0
+                        scale: shown ? 1.0 : 0.55
+                        anchors.verticalCenter: parent.verticalCenter
+
+                        Behavior on width { SpringAnimation { spring: Motion.morphSpring; damping: Motion.morphDamping; epsilon: 0.5 } }
+                        Behavior on opacity { NumberAnimation { duration: Motion.fast; easing.type: Easing.OutCubic } }
+                        Behavior on scale { SpringAnimation { spring: Motion.popSpring; damping: Motion.popDamping; epsilon: 0.01 } }
+
+                        Item {
+                            id: inner
+                            x: slot.gapBefore
+                            width: slot.contentW
+                            height: parent.height
+                        }
+                    }
 
                     // Speaker muted indicator
-                    Text {
-                        visible: SystemStatus.muted
-                        text: "󰖁"
-                        color: statusPill.qsOpen ? Theme.fgPrimary : Theme.error
-                        font.family: Theme.fontMono
-                        font.pixelSize: 13
-                        Behavior on color { ColorAnimation { duration: Motion.fast } }
+                    StatusIconSlot {
+                        shown: SystemStatus.muted
+                        contentW: mutedTxt.implicitWidth
+                        Text {
+                            id: mutedTxt
+                            anchors.centerIn: parent
+                            text: "󰖁"
+                            color: statusPill.qsOpen ? Theme.fgPrimary : Theme.error
+                            font.family: Theme.fontMono
+                            font.pixelSize: 13
+                            Behavior on color { ColorAnimation { duration: Motion.fast } }
+                        }
                     }
 
                     // Mic muted indicator
-                    Text {
-                        visible: SystemStatus.micMuted
-                        text: "󰍭"
-                        color: statusPill.qsOpen ? Theme.fgPrimary : Theme.error
-                        font.family: Theme.fontMono
-                        font.pixelSize: 13
-                        Behavior on color { ColorAnimation { duration: Motion.fast } }
+                    StatusIconSlot {
+                        shown: SystemStatus.micMuted
+                        contentW: micMutedTxt.implicitWidth
+                        Text {
+                            id: micMutedTxt
+                            anchors.centerIn: parent
+                            text: "󰍭"
+                            color: statusPill.qsOpen ? Theme.fgPrimary : Theme.error
+                            font.family: Theme.fontMono
+                            font.pixelSize: 13
+                            Behavior on color { ColorAnimation { duration: Motion.fast } }
+                        }
                     }
 
                     // Bluetooth vector icon (shown when powered)
-                    Canvas {
-                        visible: SystemStatus.btPowered
-                        Layout.preferredWidth: 13
-                        Layout.preferredHeight: 14
-                        property color col: statusPill.iconFg
-                        Behavior on col { ColorAnimation { duration: Motion.fast } }
-                        onColChanged: requestPaint()
-                        Component.onCompleted: requestPaint()
-                        onPaint: {
-                            const ctx = getContext("2d");
-                            ctx.clearRect(0, 0, width, height);
-                            ctx.strokeStyle = col;
-                            ctx.lineWidth = 1.45;
-                            ctx.lineCap = "round";
-                            ctx.lineJoin = "round";
-                            ctx.beginPath();
-                            ctx.moveTo(3.2, 4.2);
-                            ctx.lineTo(9.8, 9.8);
-                            ctx.lineTo(6.5, 12.6);
-                            ctx.lineTo(6.5, 1.4);
-                            ctx.lineTo(9.8, 4.2);
-                            ctx.lineTo(3.2, 9.8);
-                            ctx.stroke();
+                    StatusIconSlot {
+                        shown: SystemStatus.btPowered
+                        contentW: 13
+                        Canvas {
+                            anchors.centerIn: parent
+                            width: 13
+                            height: 14
+                            property color col: statusPill.iconFg
+                            Behavior on col { ColorAnimation { duration: Motion.fast } }
+                            onColChanged: requestPaint()
+                            Component.onCompleted: requestPaint()
+                            onPaint: {
+                                const ctx = getContext("2d");
+                                ctx.clearRect(0, 0, width, height);
+                                ctx.strokeStyle = col;
+                                ctx.lineWidth = 1.45;
+                                ctx.lineCap = "round";
+                                ctx.lineJoin = "round";
+                                ctx.beginPath();
+                                ctx.moveTo(3.2, 4.2);
+                                ctx.lineTo(9.8, 9.8);
+                                ctx.lineTo(6.5, 12.6);
+                                ctx.lineTo(6.5, 1.4);
+                                ctx.lineTo(9.8, 4.2);
+                                ctx.lineTo(3.2, 9.8);
+                                ctx.stroke();
+                            }
                         }
                     }
 
                     // Wi-Fi Signal Icon (matches Wi-Fi menu signal levels)
                     Text {
+                        anchors.verticalCenter: parent.verticalCenter
                         text: SystemStatus.wifiIconForSignal(SystemStatus.wifiSignal)
                         color: SystemStatus.wifiConnected ? statusPill.iconFg : Theme.alpha(statusPill.iconFg, 0.45)
                         font.family: Theme.fontMono
@@ -1096,14 +1202,17 @@ PanelWindow {
                     }
 
                     // Android 17 / Expressive Horizontal Proportional-Fill Battery Capsule (`[ 85 ]`)
-                    Item {
-                        visible: SystemStatus.hasBattery
-                        Layout.preferredWidth: 31
-                        Layout.preferredHeight: 15
+                    StatusIconSlot {
+                        shown: SystemStatus.hasBattery
+                        contentW: 31
+                        gapBefore: 7
+                        gapAfter: 0
 
                         Canvas {
                             id: batCanvas
-                            anchors.fill: parent
+                            anchors.centerIn: parent
+                            width: 31
+                            height: 15
                             property int pct: SystemStatus.batteryPercent
                             property bool charging: SystemStatus.batteryCharging
                             property bool qsOpen: statusPill.qsOpen
