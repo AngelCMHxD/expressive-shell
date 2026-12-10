@@ -533,6 +533,7 @@ PanelWindow {
             property bool shiftHeld: false
             property bool ctrlHeld: false
             property bool moving: false
+            property bool cancelledByRightClick: false
             property real moveOffX: 0
             property real moveOffY: 0
 
@@ -568,9 +569,23 @@ PanelWindow {
                     return;
                 }
                 if (mouse.button === Qt.RightButton) {
+                    if (mouse.buttons & Qt.LeftButton) {
+                        cancelledByRightClick = true;
+                        if (shotWin.currentStroke) {
+                            shotWin.currentStroke = null;
+                            annoCanvas.requestPaint();
+                        } else if (shotWin.activeTool === "select") {
+                            shotWin.hasSelection = false;
+                            shotWin.selW = 0;
+                            shotWin.selH = 0;
+                            moving = false;
+                        }
+                        return;
+                    }
                     ShellState.closeOverlay();
                     return;
                 }
+                cancelledByRightClick = false;
 
                 if (shotWin.activeTool === "eyedrop") {
                     shotWin.pickColorAt(mouse.x, mouse.y);
@@ -641,7 +656,7 @@ PanelWindow {
             }
 
             onPositionChanged: mouse => {
-                if (!pressed) return;
+                if (!pressed || cancelledByRightClick) return;
                 if (shotWin.activeTool === "select") {
                     if (moving) {
                         shotWin.selX = Math.max(0, Math.min(rootItem.width - shotWin.selW, mouse.x - moveOffX));
@@ -679,7 +694,11 @@ PanelWindow {
                 }
             }
 
-            onReleased: {
+            onReleased: mouse => {
+                if (cancelledByRightClick) {
+                    if (!(mouse.buttons & Qt.LeftButton)) cancelledByRightClick = false;
+                    return;
+                }
                 if (shotWin.currentStroke) {
                     shotWin.annotations = [...shotWin.annotations, shotWin.currentStroke];
                     shotWin.redoStack = [];
