@@ -94,6 +94,38 @@ PanelWindow {
 
     property var allEmojis: []
 
+    readonly property var emojiAliases: ({
+        "😭": "sob cry",
+        "😢": "cry",
+        "😂": "joy laugh lol xd",
+        "🤣": "rofl laugh xd",
+        "😅": "sweat_smile",
+        "😊": "blush smile",
+        "😍": "heart_eyes love",
+        "🥰": "smiling_face_with_3_hearts love",
+        "😘": "kissing_heart kiss",
+        "😎": "sunglasses cool",
+        "🤔": "thinking think hmm",
+        "🥺": "pleading",
+        "🤯": "exploding_head mindblown",
+        "💀": "skull dead rip",
+        "🔥": "fire lit",
+        "✨": "sparkles",
+        "❤️": "heart love",
+        "💔": "broken_heart",
+        "👍": "thumbsup +1 yes ok like",
+        "👎": "thumbsdown -1 no dislike",
+        "🙏": "pray please thanks",
+        "👏": "clap",
+        "🎉": "tada party",
+        "💯": "100",
+        "👀": "eyes",
+        "✅": "white_check_mark check done",
+        "❌": "x cross no",
+        "🚀": "rocket",
+        "🗿": "moyai moai"
+    })
+
     Process {
         id: emojiLoadProc
         command: [
@@ -115,6 +147,10 @@ PanelWindow {
                 try {
                     const arr = JSON.parse(line);
                     if (Array.isArray(arr) && arr.length > 0) {
+                        for (let i = 0; i < arr.length; i++) {
+                            const alias = emojiWin.emojiAliases[arr[i].ch];
+                            if (alias) arr[i].kw = alias + " " + arr[i].kw;
+                        }
                         emojiWin.allEmojis = arr;
                     }
                 } catch (e) {}
@@ -145,15 +181,34 @@ PanelWindow {
             }
             return out;
         }
+        const tokens = q.split(/\s+/);
         const rec = ShellState.recentEmojis || [];
         const recRank = {};
         for (let i = 0; i < rec.length; i++) recRank[rec[i]] = i;
         const out = [];
         for (let i = 0; i < allEmojis.length; i++) {
             const e = allEmojis[i];
-            if (e.kw.indexOf(q) !== -1 || e.ch === q) {
+            let matched = e.ch === q;
+            let score = 2;
+            if (!matched) {
+                matched = true;
+                for (let t = 0; t < tokens.length; t++) {
+                    const tok = tokens[t];
+                    const idx = e.kw.indexOf(tok);
+                    if (idx === -1) { matched = false; break; }
+                    if (idx === 0 || e.kw[idx - 1] === " ") {
+                        const after = idx + tok.length;
+                        if (after === e.kw.length || e.kw[after] === " ") score = Math.min(score, 0);
+                        else score = Math.min(score, 1);
+                    }
+                }
+            } else {
+                score = 0;
+            }
+            if (matched) {
                 const isRec = recRank[e.ch] !== undefined;
-                out.push({ ch: e.ch, kw: e.kw, recent: isRec, rank: isRec ? recRank[e.ch] : 9999 });
+                const rank = (isRec ? recRank[e.ch] : 10000) + score * 1000;
+                out.push({ ch: e.ch, kw: e.kw, recent: isRec, rank: rank });
             }
         }
         out.sort((a, b) => a.rank - b.rank);
