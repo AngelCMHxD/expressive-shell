@@ -58,7 +58,7 @@ Singleton {
         // during `git pull` cannot cancel the restart step.
         Quickshell.execDetached([
             "sh", "-c",
-            "if git -C \"$1\" pull --ff-only; then " +
+            "if GIT_TERMINAL_PROMPT=0 git -C \"$1\" -c url.https://github.com/.insteadOf=git@github.com: -c url.https://github.com/.insteadOf=ssh://git@github.com/ pull --ff-only; then " +
             "  notify-send -a 'Expressive Shell' -i system-software-update 'Expressive Shell updated' 'Restarting shell...'; " +
             "  sleep 0.25; " +
             "  pkill -x qs 2>/dev/null || true; " +
@@ -152,7 +152,7 @@ Singleton {
         command: [
             "sh", "-c",
             "cd \"$1\" 2>/dev/null && [ -d .git ] || exit 0; " +
-            "git fetch -q origin 2>/dev/null || exit 0; " +
+            "GIT_TERMINAL_PROMPT=0 git -c url.https://github.com/.insteadOf=git@github.com: -c url.https://github.com/.insteadOf=ssh://git@github.com/ fetch -q origin 2>/dev/null || exit 0; " +
             "UP=$(git rev-parse --abbrev-ref --symbolic-full-name @{u} 2>/dev/null || echo origin/main); " +
             "git rev-parse --verify -q \"$UP\" >/dev/null 2>&1 || exit 0; " +
             "BEHIND=$(git rev-list --count HEAD..\"$UP\" 2>/dev/null || echo 0); " +
