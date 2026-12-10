@@ -168,14 +168,44 @@ ClippingRectangle {
                 Layout.fillWidth: true
                 spacing: 2
 
-                Text {
+                Item {
                     Layout.fillWidth: true
-                    elide: Text.ElideRight
-                    text: Media.title
-                    color: Theme.fgSurface
-                    font.family: Theme.fontSans
-                    font.pixelSize: 13
-                    font.weight: Font.DemiBold
+                    implicitHeight: titleRow.implicitHeight
+
+                    RowLayout {
+                        id: titleRow
+                        anchors.left: parent.left
+                        anchors.right: parent.right
+                        spacing: 4
+
+                        Text {
+                            Layout.fillWidth: true
+                            elide: Text.ElideRight
+                            text: Media.title
+                            color: titleM.containsMouse ? Theme.primary : Theme.fgSurface
+                            font.family: Theme.fontSans
+                            font.pixelSize: 13
+                            font.weight: Font.DemiBold
+                            font.underline: titleM.containsMouse
+                            Behavior on color { ColorAnimation { duration: Motion.fast } }
+                        }
+
+                        Text {
+                            visible: titleM.containsMouse
+                            text: "󰏌"
+                            color: Theme.primary
+                            font.family: Theme.fontMono
+                            font.pixelSize: 12
+                        }
+                    }
+
+                    MouseArea {
+                        id: titleM
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: Media.focusActivePlayerWindow()
+                    }
                 }
 
                 Text {

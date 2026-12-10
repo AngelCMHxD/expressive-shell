@@ -111,6 +111,28 @@ Singleton {
         if (activePlayer && activePlayer.canGoPrevious) activePlayer.previous();
     }
 
+    function focusActivePlayerWindow() {
+        if (!activePlayer) return;
+        const entry = String(activePlayer.desktopEntry || "").toLowerCase();
+        const ident = String(activePlayer.identity || "").toLowerCase();
+        const wins = Umbriel.windows || [];
+        let match = null;
+        for (let i = 0; i < wins.length; i++) {
+            const w = wins[i];
+            if (!w || w.scratchpad) continue;
+            const aid = String(w.app_id || "").toLowerCase();
+            const ttl = String(w.title || "").toLowerCase();
+            if ((entry && (aid === entry || aid.indexOf(entry) !== -1 || entry.indexOf(aid) !== -1))
+                || (ident && (aid.indexOf(ident) !== -1 || ttl.indexOf(ident) !== -1))) {
+                match = w;
+                break;
+            }
+        }
+        if (match) {
+            Umbriel.focusWindow(match.id);
+        }
+    }
+
     function seekToFraction(frac) {
         if (!activePlayer || !activePlayer.canSeek || length <= 0) return;
         const target = Math.max(0, Math.min(length, frac * length));

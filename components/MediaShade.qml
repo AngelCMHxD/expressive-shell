@@ -419,14 +419,46 @@ PanelWindow {
                     Layout.fillWidth: true
                     spacing: 3
 
-                    Text {
+                    Item {
                         Layout.fillWidth: true
-                        elide: Text.ElideRight
-                        text: Media.title
-                        color: "#FFFFFF"
-                        font.family: Theme.fontSans
-                        font.pixelSize: 16
-                        font.weight: Font.Bold
+                        implicitHeight: shadeTitleRow.implicitHeight
+
+                        RowLayout {
+                            id: shadeTitleRow
+                            anchors.left: parent.left
+                            anchors.right: parent.right
+                            spacing: 6
+
+                            Text {
+                                Layout.fillWidth: true
+                                elide: Text.ElideRight
+                                text: Media.title
+                                color: "#FFFFFF"
+                                font.family: Theme.fontSans
+                                font.pixelSize: 16
+                                font.weight: Font.Bold
+                                font.underline: shadeTitleM.containsMouse
+                            }
+
+                            Text {
+                                visible: shadeTitleM.containsMouse
+                                text: "󰏌"
+                                color: "#FFFFFF"
+                                font.family: Theme.fontMono
+                                font.pixelSize: 14
+                            }
+                        }
+
+                        MouseArea {
+                            id: shadeTitleM
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: {
+                                ShellState.closeOverlay();
+                                Media.focusActivePlayerWindow();
+                            }
+                        }
                     }
 
                     Text {
