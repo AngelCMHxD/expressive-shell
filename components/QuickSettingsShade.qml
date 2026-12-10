@@ -41,25 +41,46 @@ PanelWindow {
     // Floating tooltip overlay (lives outside `card` so tooltips can extend past panel edges without clipping)
     property Item activeTooltipTarget: null
     property string activeTooltipText: ""
+    property string displayedTooltipText: ""
     property real activeTooltipX: 0
     property real activeTooltipY: 0
+    property bool tooltipSlideEnabled: false
+
+    Timer {
+        id: tooltipHideTimer
+        interval: 90
+        repeat: false
+        onTriggered: {
+            qsWin.activeTooltipTarget = null;
+            qsWin.activeTooltipText = "";
+        }
+    }
 
     function showTooltip(target, text) {
         if (!target || !text) {
-            hideTooltip(target);
+            hideTooltip(target, true);
             return;
         }
+        tooltipHideTimer.stop();
         const pt = target.mapToItem(qsWin.contentItem, target.width / 2, target.height);
+        const alreadyVisible = floatingTooltip.opacity > 0.15;
+        tooltipSlideEnabled = alreadyVisible;
         activeTooltipTarget = target;
         activeTooltipText = text;
+        displayedTooltipText = text;
         activeTooltipX = pt.x;
         activeTooltipY = pt.y + 6;
     }
 
-    function hideTooltip(target) {
+    function hideTooltip(target, immediate) {
         if (!target || activeTooltipTarget === target) {
-            activeTooltipTarget = null;
-            activeTooltipText = "";
+            if (immediate) {
+                tooltipHideTimer.stop();
+                activeTooltipTarget = null;
+                activeTooltipText = "";
+            } else {
+                tooltipHideTimer.restart();
+            }
         }
     }
 
@@ -104,7 +125,7 @@ PanelWindow {
             if (doMorph) morphBehaviorsEnabled = true;
             openTrigger.restart();
         } else {
-            hideTooltip(null);
+            hideTooltip(null, true);
             openTrigger.stop();
             if (ShellState.overlaysShareRegion("quicksettings", ShellState.activeOverlay)) {
                 morphOutTimer.restart();
@@ -115,7 +136,7 @@ PanelWindow {
     }
 
     function openSubPage(page) {
-        hideTooltip(null);
+        hideTooltip(null, true);
         pageSlideDir = 1;
         passwordTargetSsid = "";
         activePage = page;
@@ -904,7 +925,7 @@ PanelWindow {
                             else qsWin.hideTooltip(hBtn);
                         }
                         onClicked: {
-                            qsWin.hideTooltip(hBtn);
+                            qsWin.hideTooltip(hBtn, true);
                             hBtn.triggered();
                         }
                     }
@@ -6153,21 +6174,36 @@ PanelWindow {
     // Floating tooltip pill rendered outside `card` so it is never clipped by `card`'s bounds
     Rectangle {
         id: floatingTooltip
-        visible: qsWin.isOpen && qsWin.activeTooltipTarget !== null && qsWin.activeTooltipText.length > 0
+        readonly property bool shown: qsWin.isOpen && qsWin.activeTooltipTarget !== null && qsWin.activeTooltipText.length > 0
+        readonly property real targetW: floatingTipTxt.implicitWidth + 14
+        readonly property real targetX: Math.max(8, Math.min(qsWin.width - targetW - 8, Math.round(qsWin.activeTooltipX - targetW / 2)))
+        property real slideOffset: shown ? 0 : -5
+
+        visible: opacity > 0.01
+        opacity: shown ? 1.0 : 0.0
+        scale: shown ? 1.0 : 0.86
+        transformOrigin: Item.Top
         z: 200
         height: 22
-        width: floatingTipTxt.implicitWidth + 14
-        x: Math.max(8, Math.min(qsWin.width - width - 8, Math.round(qsWin.activeTooltipX - width / 2)))
-        y: Math.round(qsWin.activeTooltipY)
+        width: targetW
+        x: targetX
+        y: Math.round(qsWin.activeTooltipY + slideOffset)
         radius: 8
         color: Theme.surfaceContainerHighest
         border.width: 1
         border.color: Theme.glassBorder
+        clip: true
+
+        Behavior on opacity { NumberAnimation { duration: 130; easing.type: Easing.OutCubic } }
+        Behavior on scale { SpringAnimation { spring: Motion.popSpring; damping: Motion.popDamping; epsilon: 0.005 } }
+        Behavior on slideOffset { SpringAnimation { spring: Motion.popSpring; damping: Motion.popDamping; epsilon: 0.2 } }
+        Behavior on x { enabled: qsWin.tooltipSlideEnabled; SpringAnimation { spring: Motion.morphSpring; damping: Motion.morphDamping; epsilon: 0.5 } }
+        Behavior on width { enabled: qsWin.tooltipSlideEnabled; SpringAnimation { spring: Motion.morphSpring; damping: Motion.morphDamping; epsilon: 0.5 } }
 
         Text {
             id: floatingTipTxt
             anchors.centerIn: parent
-            text: qsWin.activeTooltipText
+            text: qsWin.displayedTooltipText
             color: Theme.fgSurface
             font.family: Theme.fontSans
             font.pixelSize: 10
