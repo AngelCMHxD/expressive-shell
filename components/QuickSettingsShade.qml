@@ -38,6 +38,31 @@ PanelWindow {
     property int settingsTabDir: 1
     property string passwordTargetSsid: ""
 
+    // Floating tooltip overlay (lives outside `card` so tooltips can extend past panel edges without clipping)
+    property Item activeTooltipTarget: null
+    property string activeTooltipText: ""
+    property real activeTooltipX: 0
+    property real activeTooltipY: 0
+
+    function showTooltip(target, text) {
+        if (!target || !text) {
+            hideTooltip(target);
+            return;
+        }
+        const pt = target.mapToItem(qsWin.contentItem, target.width / 2, target.height);
+        activeTooltipTarget = target;
+        activeTooltipText = text;
+        activeTooltipX = pt.x;
+        activeTooltipY = pt.y + 6;
+    }
+
+    function hideTooltip(target) {
+        if (!target || activeTooltipTarget === target) {
+            activeTooltipTarget = null;
+            activeTooltipText = "";
+        }
+    }
+
     function switchSettingsTab(nextTab) {
         if (nextTab === settingsTab) return;
         const order = ["general", "desktop", "power", "look", "system"];
@@ -79,6 +104,7 @@ PanelWindow {
             if (doMorph) morphBehaviorsEnabled = true;
             openTrigger.restart();
         } else {
+            hideTooltip(null);
             openTrigger.stop();
             if (ShellState.overlaysShareRegion("quicksettings", ShellState.activeOverlay)) {
                 morphOutTimer.restart();
@@ -89,6 +115,7 @@ PanelWindow {
     }
 
     function openSubPage(page) {
+        hideTooltip(null);
         pageSlideDir = 1;
         passwordTargetSsid = "";
         activePage = page;
@@ -864,31 +891,21 @@ PanelWindow {
                     radius: 16
                     color: hM.containsMouse ? Theme.surfaceContainerHighest : "transparent"
                     Behavior on color { ColorAnimation { duration: Motion.fast } }
+                    onVisibleChanged: if (!visible) qsWin.hideTooltip(hBtn)
 
                     Text { anchors.centerIn: parent; text: hBtn.icon; color: Theme.fgSurface; font.family: Theme.fontMono; font.pixelSize: 17 }
-                    MouseArea { id: hM; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: hBtn.triggered() }
-
-                    Rectangle {
-                        visible: hM.containsMouse && hBtn.tip.length > 0
-                        anchors.horizontalCenter: parent.horizontalCenter
-                        anchors.top: parent.bottom
-                        anchors.topMargin: 6
-                        height: 22
-                        width: tipTxt.implicitWidth + 14
-                        radius: 8
-                        color: Theme.surfaceContainerHighest
-                        border.width: 1
-                        border.color: Theme.glassBorder
-                        z: 50
-
-                        Text {
-                            id: tipTxt
-                            anchors.centerIn: parent
-                            text: hBtn.tip
-                            color: Theme.fgSurface
-                            font.family: Theme.fontSans
-                            font.pixelSize: 10
-                            font.weight: Font.Medium
+                    MouseArea {
+                        id: hM
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        cursorShape: Qt.PointingHandCursor
+                        onContainsMouseChanged: {
+                            if (containsMouse && hBtn.tip.length > 0) qsWin.showTooltip(hBtn, hBtn.tip);
+                            else qsWin.hideTooltip(hBtn);
+                        }
+                        onClicked: {
+                            qsWin.hideTooltip(hBtn);
+                            hBtn.triggered();
                         }
                     }
                 }
@@ -6130,6 +6147,31 @@ PanelWindow {
                     }
                 }
             }
+        }
+    }
+
+    // Floating tooltip pill rendered outside `card` so it is never clipped by `card`'s bounds
+    Rectangle {
+        id: floatingTooltip
+        visible: qsWin.isOpen && qsWin.activeTooltipTarget !== null && qsWin.activeTooltipText.length > 0
+        z: 200
+        height: 22
+        width: floatingTipTxt.implicitWidth + 14
+        x: Math.max(8, Math.min(qsWin.width - width - 8, Math.round(qsWin.activeTooltipX - width / 2)))
+        y: Math.round(qsWin.activeTooltipY)
+        radius: 8
+        color: Theme.surfaceContainerHighest
+        border.width: 1
+        border.color: Theme.glassBorder
+
+        Text {
+            id: floatingTipTxt
+            anchors.centerIn: parent
+            text: qsWin.activeTooltipText
+            color: Theme.fgSurface
+            font.family: Theme.fontSans
+            font.pixelSize: 10
+            font.weight: Font.Medium
         }
     }
 }
