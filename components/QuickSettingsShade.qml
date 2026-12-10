@@ -5316,88 +5316,146 @@ PanelWindow {
                     }
 
                     ColumnLayout {
+                        id: barDragCol
                         Layout.fillWidth: true
                         spacing: 3
+                        property bool isDragging: false
+
+                        ListModel { id: barOrderModel }
+
+                        function syncBarOrderModel() {
+                            if (isDragging) return;
+                            const ord = ShellState.topBarOrder || [];
+                            if (barOrderModel.count === ord.length) {
+                                let same = true;
+                                for (let i = 0; i < ord.length; i++) {
+                                    if (barOrderModel.get(i).bid !== ord[i]) { same = false; break; }
+                                }
+                                if (same) return;
+                            }
+                            barOrderModel.clear();
+                            for (let i = 0; i < ord.length; i++) {
+                                barOrderModel.append({ bid: ord[i] });
+                            }
+                        }
+
+                        Component.onCompleted: syncBarOrderModel()
+                        Connections {
+                            target: ShellState
+                            function onTopBarOrderChanged() { barDragCol.syncBarOrderModel(); }
+                        }
 
                         Repeater {
-                            model: custCol.orderedBarIds
+                            model: barOrderModel
 
                             delegate: Rectangle {
                                 id: bRow
-                                required property string modelData
+                                required property string bid
                                 required property int index
-                                readonly property string bid: modelData
                                 readonly property bool isOn: ShellState.isTopBarItemEnabled(bid)
-                                readonly property int enabledIdx: ShellState.topBarItems.indexOf(bid)
                                 readonly property var meta: custCol.barMeta[bid] || { label: bid, icon: "󰒓" }
                                 readonly property bool isFirst: index === 0
-                                readonly property bool isLast: index === custCol.orderedBarIds.length - 1
+                                readonly property bool isLast: index === barOrderModel.count - 1
+                                property bool dragging: false
+                                property real dragStartY: 0
+                                property real dragOffsetY: 0
 
                                 Layout.fillWidth: true
                                 Layout.preferredHeight: 40
+                                z: dragging ? 20 : 0
                                 topLeftRadius: isFirst ? 16 : 6
                                 topRightRadius: isFirst ? 16 : 6
                                 bottomLeftRadius: isLast ? 16 : 6
                                 bottomRightRadius: isLast ? 16 : 6
-                                color: Theme.surfaceContainerHigh
+                                color: dragging ? Theme.surfaceContainerHighest : Theme.surfaceContainerHigh
+                                border.width: dragging ? 1.5 : 0
+                                border.color: dragging ? Theme.primary : "transparent"
+                                scale: dragging ? 1.03 : 1.0
+                                transform: Translate { y: bRow.dragging ? bRow.dragOffsetY : 0 }
+                                Behavior on scale { SpringAnimation { spring: Motion.spatialSpring; damping: Motion.spatialDamping } }
+                                Behavior on color { ColorAnimation { duration: Motion.fast } }
 
                                 RowLayout {
                                     anchors.fill: parent
-                                    anchors.leftMargin: 12
-                                    anchors.rightMargin: 8
+                                    anchors.leftMargin: 10
+                                    anchors.rightMargin: 10
                                     spacing: 8
 
-                                    Text {
-                                        text: bRow.meta.icon
-                                        color: bRow.isOn ? Theme.primary : Theme.fgSurfaceVariant
-                                        font.family: Theme.fontMono
-                                        font.pixelSize: 15
-                                    }
-
-                                    Text {
+                                    // 6-dot drag grip + icon + label
+                                    Item {
                                         Layout.fillWidth: true
-                                        text: bRow.meta.label
-                                        color: bRow.isOn ? Theme.fgSurface : Theme.fgSurfaceVariant
-                                        font.family: Theme.fontSans
-                                        font.pixelSize: 12
-                                        font.weight: Font.Medium
-                                    }
+                                        Layout.fillHeight: true
 
-                                    // Reorder up (left on bar)
-                                    Rectangle {
-                                        visible: bRow.isOn
-                                        Layout.preferredWidth: 24
-                                        Layout.preferredHeight: 24
-                                        radius: 12
-                                        color: bUpM.containsMouse ? Theme.surfaceContainerHighest : "transparent"
-                                        opacity: bRow.enabledIdx > 0 ? 1.0 : 0.3
-                                        Text { anchors.centerIn: parent; text: "󰅃"; color: Theme.fgSurface; font.family: Theme.fontMono; font.pixelSize: 14 }
-                                        MouseArea {
-                                            id: bUpM
+                                        RowLayout {
                                             anchors.fill: parent
-                                            hoverEnabled: true
-                                            enabled: bRow.enabledIdx > 0
-                                            cursorShape: Qt.PointingHandCursor
-                                            onClicked: ShellState.moveTopBarItem(bRow.bid, -1)
+                                            spacing: 8
+
+                                            Text {
+                                                text: "󰇙"
+                                                color: bRow.dragging ? Theme.primary : Theme.fgSurfaceVariant
+                                                font.family: Theme.fontMono
+                                                font.pixelSize: 16
+                                            }
+
+                                            Text {
+                                                text: bRow.meta.icon
+                                                color: bRow.isOn ? Theme.primary : Theme.fgSurfaceVariant
+                                                font.family: Theme.fontMono
+                                                font.pixelSize: 15
+                                            }
+
+                                            Text {
+                                                Layout.fillWidth: true
+                                                text: bRow.meta.label
+                                                color: bRow.isOn ? Theme.fgSurface : Theme.fgSurfaceVariant
+                                                font.family: Theme.fontSans
+                                                font.pixelSize: 12
+                                                font.weight: Font.Medium
+                                            }
                                         }
-                                    }
 
-                                    // Reorder down (right on bar)
-                                    Rectangle {
-                                        visible: bRow.isOn
-                                        Layout.preferredWidth: 24
-                                        Layout.preferredHeight: 24
-                                        radius: 12
-                                        color: bDnM.containsMouse ? Theme.surfaceContainerHighest : "transparent"
-                                        opacity: bRow.enabledIdx < ShellState.topBarItems.length - 1 ? 1.0 : 0.3
-                                        Text { anchors.centerIn: parent; text: "󰅀"; color: Theme.fgSurface; font.family: Theme.fontMono; font.pixelSize: 14 }
                                         MouseArea {
-                                            id: bDnM
                                             anchors.fill: parent
-                                            hoverEnabled: true
-                                            enabled: bRow.enabledIdx < ShellState.topBarItems.length - 1
-                                            cursorShape: Qt.PointingHandCursor
-                                            onClicked: ShellState.moveTopBarItem(bRow.bid, 1)
+                                            preventStealing: true
+                                            cursorShape: bRow.dragging ? Qt.ClosedHandCursor : Qt.OpenHandCursor
+                                            onPressed: mouse => {
+                                                bRow.dragStartY = mapToItem(barDragCol, 0, mouse.y).y;
+                                                bRow.dragOffsetY = 0;
+                                                bRow.dragging = true;
+                                                barDragCol.isDragging = true;
+                                            }
+                                            onPositionChanged: mouse => {
+                                                if (!bRow.dragging) return;
+                                                const curY = mapToItem(barDragCol, 0, mouse.y).y;
+                                                const dy = curY - bRow.dragStartY;
+                                                bRow.dragOffsetY = dy;
+                                                const step = 43;
+                                                if (dy > step * 0.6 && bRow.index < barOrderModel.count - 1) {
+                                                    const nextIdx = bRow.index + 1;
+                                                    bRow.dragStartY += step;
+                                                    bRow.dragOffsetY -= step;
+                                                    barOrderModel.move(bRow.index, nextIdx, 1);
+                                                    ShellState.moveTopBarItemTo(bRow.bid, nextIdx);
+                                                } else if (dy < -step * 0.6 && bRow.index > 0) {
+                                                    const prevIdx = bRow.index - 1;
+                                                    bRow.dragStartY -= step;
+                                                    bRow.dragOffsetY += step;
+                                                    barOrderModel.move(bRow.index, prevIdx, 1);
+                                                    ShellState.moveTopBarItemTo(bRow.bid, prevIdx);
+                                                }
+                                            }
+                                            onReleased: {
+                                                bRow.dragging = false;
+                                                bRow.dragOffsetY = 0;
+                                                barDragCol.isDragging = false;
+                                                barDragCol.syncBarOrderModel();
+                                            }
+                                            onCanceled: {
+                                                bRow.dragging = false;
+                                                bRow.dragOffsetY = 0;
+                                                barDragCol.isDragging = false;
+                                                barDragCol.syncBarOrderModel();
+                                            }
                                         }
                                     }
 

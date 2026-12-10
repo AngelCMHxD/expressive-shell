@@ -186,6 +186,7 @@ Singleton {
 
     readonly property var allTopBarItemIds: ["media", "tray", "keyboard", "notifications", "status"]
     property var topBarItems: ["media", "tray", "keyboard", "notifications", "status"]
+    property var topBarOrder: ["media", "tray", "keyboard", "notifications", "status"]
 
     // Transient runtime state (not persisted)
     property bool locked: false
@@ -319,8 +320,20 @@ Singleton {
         if (isTopBarItemEnabled(itemId)) {
             topBarItems = topBarItems.filter(id => id !== itemId);
         } else {
-            topBarItems = [...topBarItems, itemId];
+            const nextSet = new Set([...topBarItems, itemId]);
+            topBarItems = topBarOrder.filter(id => nextSet.has(id));
         }
+    }
+
+    function moveTopBarItemTo(itemId, targetIdx) {
+        const curIdx = topBarOrder.indexOf(itemId);
+        if (curIdx === -1 || targetIdx < 0 || targetIdx >= topBarOrder.length || curIdx === targetIdx) return;
+        const copy = topBarOrder.slice();
+        copy.splice(curIdx, 1);
+        copy.splice(targetIdx, 0, itemId);
+        topBarOrder = copy;
+        const enabledSet = new Set(topBarItems);
+        topBarItems = copy.filter(id => enabledSet.has(id));
     }
 
     function moveTopBarItem(itemId, dir) {
@@ -688,6 +701,13 @@ Singleton {
                     if (Array.isArray(data.topBarItems)) {
                         root.topBarItems = data.topBarItems.filter(id => root.allTopBarItemIds.indexOf(id) !== -1);
                     }
+                    if (Array.isArray(data.topBarOrder)) {
+                        const filtered = data.topBarOrder.filter(id => root.allTopBarItemIds.indexOf(id) !== -1);
+                        for (const id of root.allTopBarItemIds) {
+                            if (filtered.indexOf(id) === -1) filtered.push(id);
+                        }
+                        root.topBarOrder = filtered;
+                    }
                     root._applyingFile = false;
                 } catch (e) {
                     root._applyingFile = false;
@@ -767,7 +787,8 @@ Singleton {
             appLaunchCounts: root.appLaunchCounts,
             desktopWidgets: root.desktopWidgets,
             qsTiles: root.qsTiles,
-            topBarItems: root.topBarItems
+            topBarItems: root.topBarItems,
+            topBarOrder: root.topBarOrder
         }, null, 2) + "\n";
 
         Quickshell.execDetached([
@@ -1204,6 +1225,7 @@ Singleton {
     onShowHideFromBarOptionChanged: scheduleSave()
     onQsTilesChanged: scheduleSave()
     onTopBarItemsChanged: scheduleSave()
+    onTopBarOrderChanged: scheduleSave()
 
     function toggleOverlay(name, outputName) {
         qsInitialPage = "";
