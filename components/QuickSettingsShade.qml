@@ -5400,6 +5400,77 @@ PanelWindow {
                     }
                 }
 
+                // Live Kelvin & intensity status bar
+                Rectangle {
+                    Layout.fillWidth: true
+                    Layout.preferredHeight: 54
+                    radius: 16
+                    color: Theme.surfaceContainerHigh
+
+                    readonly property real ratio: ShellState.nightLightEnabled
+                        ? Math.max(0.0, Math.min(1.0, ShellState.nightLightCurrentIntensity / 100.0))
+                        : 0.0
+
+                    ColumnLayout {
+                        anchors.fill: parent
+                        anchors.leftMargin: 14
+                        anchors.rightMargin: 14
+                        anchors.topMargin: 9
+                        anchors.bottomMargin: 9
+                        spacing: 6
+
+                        RowLayout {
+                            Layout.fillWidth: true
+                            Text {
+                                text: "6500K"
+                                color: Theme.fgSurfaceVariant
+                                font.family: Theme.fontMono
+                                font.pixelSize: 10
+                            }
+                            Item { Layout.fillWidth: true }
+                            Text {
+                                text: ShellState.nightLightEnabled
+                                    ? (ShellState.nightLightCurrentKelvin + "K · " + Math.round(ShellState.nightLightCurrentIntensity) + "%")
+                                    : "6500K · 0%"
+                                color: ShellState.nightLightEnabled ? "#F59E0B" : Theme.fgSurfaceVariant
+                                font.family: Theme.fontMono
+                                font.pixelSize: 11
+                                font.weight: Font.DemiBold
+                            }
+                            Item { Layout.fillWidth: true }
+                            Text {
+                                text: "2200K"
+                                color: Theme.fgSurfaceVariant
+                                font.family: Theme.fontMono
+                                font.pixelSize: 10
+                            }
+                        }
+
+                        Rectangle {
+                            id: nlTrack
+                            Layout.fillWidth: true
+                            Layout.preferredHeight: 8
+                            radius: 4
+                            color: Theme.surfaceContainerHighest
+                            clip: true
+
+                            Rectangle {
+                                anchors.left: parent.left
+                                anchors.top: parent.top
+                                anchors.bottom: parent.bottom
+                                width: Math.max(parent.parent.parent.ratio > 0.01 ? 8 : 0, nlTrack.width * parent.parent.parent.ratio)
+                                radius: 4
+                                gradient: Gradient {
+                                    orientation: Gradient.Horizontal
+                                    GradientStop { position: 0.0; color: "#FBBF24" }
+                                    GradientStop { position: 1.0; color: "#EA580C" }
+                                }
+                                Behavior on width { SpringAnimation { spring: Motion.morphSpring; damping: Motion.morphDamping } }
+                            }
+                        }
+                    }
+                }
+
                 // Editable schedule stops
                 ColumnLayout {
                     Layout.fillWidth: true
