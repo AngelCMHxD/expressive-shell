@@ -26,6 +26,60 @@ PanelWindow {
     property real selW: 0
     property real selH: 0
 
+    // Window snapping hover state
+    property var hoveredWindow: null
+    property real snapGuidePad: 0
+
+    NumberAnimation {
+        id: snapGuideAnim
+        target: shotWin
+        property: "snapGuidePad"
+        from: 24
+        to: 0
+        duration: 180
+        easing.type: Easing.OutCubic
+    }
+
+    function updateHoveredWindow(mx, my) {
+        if (!ShellState.screenshotWindowSnap || activeTool !== "select" || hasSelection) {
+            hoveredWindow = null;
+            return;
+        }
+        const wins = Umbriel.windows || [];
+        const sx = screen ? screen.x : 0;
+        const sy = screen ? screen.y : 0;
+        const outName = screen ? screen.name : "";
+        let best = null;
+        let bestScore = -1;
+
+        for (let i = 0; i < wins.length; i++) {
+            const w = wins[i];
+            if (!w || !w.visible || w.minimized || w.tab_hidden) continue;
+            if (outName && w.output && w.output !== outName) continue;
+            const lx = Math.max(0, w.x - sx);
+            const ly = Math.max(0, w.y - sy);
+            const rx = Math.min(width, (w.x - sx) + w.w);
+            const by = Math.min(height, (w.y - sy) + w.h);
+            const lw = rx - lx;
+            const lh = by - ly;
+            if (lw < 4 || lh < 4) continue;
+            if (mx >= lx && mx <= rx && my >= ly && my <= by) {
+                const score = (w.focused || w.active ? 2 : 0) + (w.floating ? 1 : 0);
+                if (score > bestScore) {
+                    bestScore = score;
+                    best = { id: w.id || "", x: lx, y: ly, w: lw, h: lh };
+                }
+            }
+        }
+
+        if ((best && !hoveredWindow) || (!best && hoveredWindow) || (best && hoveredWindow && best.id !== hoveredWindow.id)) {
+            hoveredWindow = best;
+            if (best) {
+                snapGuideAnim.restart();
+            }
+        }
+    }
+
     // Expressive wobbly spring-smoothed visual coordinates for the cutout & border
     property real visX: selX
     property real visY: selY
@@ -523,6 +577,7 @@ PanelWindow {
         MouseArea {
             id: dragLayer
             anchors.fill: parent
+            hoverEnabled: true
             cursorShape: shotWin.activeTool === "select" ? Qt.CrossCursor : Qt.PointingHandCursor
             acceptedButtons: Qt.LeftButton | Qt.RightButton
 
@@ -533,6 +588,7 @@ PanelWindow {
             property bool shiftHeld: false
             property bool ctrlHeld: false
             property bool moving: false
+            property bool snappedOnPress: false
             property bool cancelledByRightClick: false
             property real moveOffX: 0
             property real moveOffY: 0
@@ -611,10 +667,25 @@ PanelWindow {
                         && mouse.x >= shotWin.selX && mouse.x <= shotWin.selX + shotWin.selW
                         && mouse.y >= shotWin.selY && mouse.y <= shotWin.selY + shotWin.selH) {
                         moving = true;
+                        snappedOnPress = false;
                         moveOffX = mouse.x - shotWin.selX;
                         moveOffY = mouse.y - shotWin.selY;
+                    } else if (!shotWin.hasSelection && ShellState.screenshotWindowSnap && shotWin.hoveredWindow) {
+                        moving = false;
+                        snappedOnPress = true;
+                        startX = mouse.x;
+                        startY = mouse.y;
+                        lastMouseX = mouse.x;
+                        lastMouseY = mouse.y;
+                        shotWin.selX = shotWin.hoveredWindow.x;
+                        shotWin.selY = shotWin.hoveredWindow.y;
+                        shotWin.selW = shotWin.hoveredWindow.w;
+                        shotWin.selH = shotWin.hoveredWindow.h;
+                        shotWin.hasSelection = true;
+                        shotWin.hoveredWindow = null;
                     } else {
                         moving = false;
+                        snappedOnPress = false;
                         startX = mouse.x;
                         startY = mouse.y;
                         lastMouseX = mouse.x;
@@ -656,8 +727,16 @@ PanelWindow {
             }
 
             onPositionChanged: mouse => {
-                if (!pressed || cancelledByRightClick) return;
+                if (!pressed) {
+                    shotWin.updateHoveredWindow(mouse.x, mouse.y);
+                    return;
+                }
+                if (cancelledByRightClick) return;
                 if (shotWin.activeTool === "select") {
+                    if (snappedOnPress) {
+                        if (Math.hypot(mouse.x - startX, mouse.y - startY) <= 6) return;
+                        snappedOnPress = false;
+                    }
                     if (moving) {
                         shotWin.selX = Math.max(0, Math.min(rootItem.width - shotWin.selW, mouse.x - moveOffX));
                         shotWin.selY = Math.max(0, Math.min(rootItem.height - shotWin.selH, mouse.y - moveOffY));
@@ -694,7 +773,10 @@ PanelWindow {
                 }
             }
 
+            onExited: shotWin.hoveredWindow = null
+
             onReleased: mouse => {
+                snappedOnPress = false;
                 if (cancelledByRightClick) {
                     if (!(mouse.buttons & Qt.LeftButton)) cancelledByRightClick = false;
                     return;
@@ -708,6 +790,22 @@ PanelWindow {
                     shotWin.capture(ShellState.instantScreenshotAction);
                 }
             }
+        }
+
+        // Window snapping hover guide (shrinks toward window contour)
+        Rectangle {
+            id: windowSnapGuide
+            visible: ShellState.screenshotWindowSnap && shotWin.activeTool === "select" && !shotWin.hasSelection && shotWin.hoveredWindow !== null
+            x: (shotWin.hoveredWindow ? shotWin.hoveredWindow.x : 0) - shotWin.snapGuidePad
+            y: (shotWin.hoveredWindow ? shotWin.hoveredWindow.y : 0) - shotWin.snapGuidePad
+            width: (shotWin.hoveredWindow ? shotWin.hoveredWindow.w : 0) + shotWin.snapGuidePad * 2
+            height: (shotWin.hoveredWindow ? shotWin.hoveredWindow.h : 0) + shotWin.snapGuidePad * 2
+            color: Qt.rgba(Theme.primary.r, Theme.primary.g, Theme.primary.b, 0.08)
+            border.width: 2
+            border.color: Qt.rgba(Theme.primary.r, Theme.primary.g, Theme.primary.b, 0.75)
+            radius: 6
+            opacity: visible ? 1.0 : 0.0
+            Behavior on opacity { NumberAnimation { duration: 120 } }
         }
 
         // Crisp M3E Selection Border + Corner Accent Handles (wobbly spring-driven)
