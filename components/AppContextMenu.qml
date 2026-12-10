@@ -269,7 +269,9 @@ PanelWindow {
                 Layout.fillWidth: true
                 Layout.preferredHeight: 36
                 radius: 12
-                color: endM.containsMouse ? Theme.alpha("#EF4444", 0.22) : "transparent"
+                color: endM.pressed ? Theme.alpha("#EF4444", 0.45) : (endM.containsMouse ? Theme.alpha("#EF4444", 0.30) : Theme.alpha("#EF4444", 0.12))
+                border.width: 1
+                border.color: Theme.alpha("#EF4444", endM.containsMouse ? 0.6 : 0.3)
                 Behavior on color { ColorAnimation { duration: Motion.fast } }
 
                 RowLayout {
@@ -288,7 +290,7 @@ PanelWindow {
                         Layout.fillWidth: true
                         elide: Text.ElideRight
                         text: "End task"
-                        color: endM.containsMouse ? "#FCA5A5" : "#EF4444"
+                        color: endM.containsMouse ? "#FECACA" : "#F87171"
                         font.family: Theme.fontSans
                         font.pixelSize: 12
                         font.weight: Font.DemiBold

@@ -84,17 +84,10 @@ Singleton {
 
     function terminateWindow(win) {
         if (!win) return;
-        const pid = Number(win.pid);
-        if (!isNaN(pid) && pid > 0) {
-            Quickshell.execDetached(["kill", "-9", String(pid)]);
-            return;
-        }
         if (win.id !== undefined) {
             msg(["window-close", String(win.id)]);
         }
-        if (win.app_id) {
-            terminateApp(win.app_id);
-        }
+        Quickshell.execDetached(["bash", Quickshell.shellPath("scripts/end-task.sh"), String(win.app_id || ""), String(win.pid || "")]);
     }
 
     function openAppLocation(appId) {
@@ -141,18 +134,10 @@ Singleton {
                 pids.push(pid);
             }
         }
-        if (pids.length > 0) {
-            Quickshell.execDetached(["kill", "-9", ...pids.map(p => String(p))]);
-            return;
+        for (const w of wins) {
+            if (w.id !== undefined) msg(["window-close", String(w.id)]);
         }
-        const raw = String(appId).trim();
-        const parts = raw.split(".");
-        const base = parts[parts.length - 1] || raw;
-        Quickshell.execDetached([
-            "sh", "-c",
-            "pkill -9 -i -x \"$1\" 2>/dev/null || pkill -9 -i -x \"$2\" 2>/dev/null || pkill -9 -i -f \"$2\" 2>/dev/null || true",
-            "--", raw, base
-        ]);
+        Quickshell.execDetached(["bash", Quickshell.shellPath("scripts/end-task.sh"), String(appId), ...pids.map(p => String(p))]);
     }
 
     function toggleOverview() {
