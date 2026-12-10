@@ -76,13 +76,21 @@ PanelWindow {
         }
     }
 
+    Timer {
+        id: focusSearchTimer
+        interval: 30
+        repeat: false
+        onTriggered: if (umbWin.isOpen) searchInput.forceActiveFocus()
+    }
+
     onIsOpenChanged: {
         if (isOpen) {
             closeHideTimer.stop();
             windowVisible = true;
             card.state = "open";
             umbSettings.reload();
-            rootFocus.forceActiveFocus();
+            searchInput.forceActiveFocus();
+            focusSearchTimer.restart();
         } else {
             searchInput.text = "";
             card.state = "closed";
@@ -106,7 +114,7 @@ PanelWindow {
                 umbSettings.recordingKeys = false;
             } else if (searchInput.text.length > 0) {
                 searchInput.text = "";
-                rootFocus.forceActiveFocus();
+                searchInput.forceActiveFocus();
             } else {
                 ShellState.closeOverlay();
             }
@@ -423,7 +431,7 @@ PanelWindow {
                                     Keys.onEscapePressed: {
                                         if (text.length > 0) {
                                             text = "";
-                                            rootFocus.forceActiveFocus();
+                                            searchInput.forceActiveFocus();
                                         } else {
                                             ShellState.closeOverlay();
                                         }
@@ -459,7 +467,7 @@ PanelWindow {
                                         cursorShape: Qt.PointingHandCursor
                                         onClicked: {
                                             searchInput.text = "";
-                                            rootFocus.forceActiveFocus();
+                                            searchInput.forceActiveFocus();
                                         }
                                     }
                                 }
