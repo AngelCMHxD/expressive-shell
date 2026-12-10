@@ -197,13 +197,33 @@ PanelWindow {
         }
     }
 
+    property string tooltipAppName: ""
+    property real tooltipAnchorX: 0
+    property bool tooltipVisible: false
+
+    function appDisplayName(appId) {
+        if (!appId) return "";
+        const entry = DesktopEntries.heuristicLookup(appId) || DesktopEntries.heuristicLookup(String(appId).toLowerCase());
+        if (entry && entry.name) return entry.name;
+        const wins = appWindows(appId);
+        if (wins.length > 0 && wins[0].title) return wins[0].title;
+        return String(appId);
+    }
+
     function schedulePreview(appId, item) {
+        const pt = item.mapToItem(null, item.width / 2, 0);
+        if (ShellState.dockWindowTooltips && (!ShellState.dockWindowPreviews || !isAppRunning(appId))) {
+            tooltipAppName = appDisplayName(appId);
+            tooltipAnchorX = pt.x;
+            tooltipVisible = true;
+        } else {
+            tooltipVisible = false;
+        }
         if (!ShellState.dockWindowPreviews || !isAppRunning(appId)) {
             previewIconHovered = false;
             if (previewOpen) previewCloseTimer.restart();
             return;
         }
-        const pt = item.mapToItem(null, item.width / 2, 0);
         previewIconHovered = true;
         previewCloseTimer.stop();
         if (previewOpen) {
@@ -232,6 +252,7 @@ PanelWindow {
     }
 
     function leavePreviewIcon() {
+        tooltipVisible = false;
         previewIconHovered = false;
         previewOpenTimer.stop();
         if (previewOpen && !previewPopupHovered) {
@@ -240,6 +261,7 @@ PanelWindow {
     }
 
     function closePreviewNow() {
+        tooltipVisible = false;
         previewOpenTimer.stop();
         previewCloseTimer.stop();
         previewSlideEnableTimer.stop();
@@ -701,6 +723,42 @@ PanelWindow {
                         }
                     }
                 }
+            }
+        }
+    }
+
+    // =========================================================================
+    // COMPACT APP NAME TOOLTIP POPUP
+    // =========================================================================
+    PopupWindow {
+        id: nameTooltipPopup
+        visible: ShellState.dockWindowTooltips && dock.tooltipVisible && dock.tooltipAppName.length > 0 && dock.revealed
+        color: "transparent"
+
+        anchor.window: dock
+        anchor.rect.x: Math.max(10, Math.min(dock.width - implicitWidth - 10, Math.round(dock.tooltipAnchorX - implicitWidth / 2)))
+        anchor.rect.y: -implicitHeight - (dock.isPopupMode ? 4 : 8)
+        anchor.rect.width: 1
+        anchor.rect.height: 1
+
+        implicitWidth: nameTipTxt.implicitWidth + 24
+        implicitHeight: 30
+
+        Rectangle {
+            anchors.fill: parent
+            radius: 15
+            color: Theme.glassSurfaceHigh
+            border.width: 1
+            border.color: Theme.glassBorder
+
+            Text {
+                id: nameTipTxt
+                anchors.centerIn: parent
+                text: dock.tooltipAppName
+                color: Theme.fgSurface
+                font.family: Theme.fontSans
+                font.pixelSize: 11
+                font.weight: Font.Medium
             }
         }
     }

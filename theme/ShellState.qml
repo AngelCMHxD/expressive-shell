@@ -19,6 +19,7 @@ Singleton {
     property int batteryCriticalThreshold: 10
     property string dockMode: "always"            // "always" | "popup" | "off"
     property bool dockWindowPreviews: true
+    property bool dockWindowTooltips: false
     property bool nightLightEnabled: false
     property var nightLightSchedule: [
         { time: "00:00", intensity: 100 },
@@ -594,6 +595,7 @@ Singleton {
                         root.dockMode = data.dockMode;
                     }
                     if (typeof data.dockWindowPreviews === "boolean") root.dockWindowPreviews = data.dockWindowPreviews;
+                    if (typeof data.dockWindowTooltips === "boolean") root.dockWindowTooltips = data.dockWindowTooltips;
                     if (typeof data.nightLightEnabled === "boolean") root.nightLightEnabled = data.nightLightEnabled;
                     if (Array.isArray(data.nightLightSchedule) && data.nightLightSchedule.length > 0) {
                         const valid = data.nightLightSchedule
@@ -724,6 +726,7 @@ Singleton {
             batteryCriticalThreshold: root.batteryCriticalThreshold,
             dockMode: root.dockMode,
             dockWindowPreviews: root.dockWindowPreviews,
+            dockWindowTooltips: root.dockWindowTooltips,
             nightLightEnabled: root.nightLightEnabled,
             nightLightSchedule: root.nightLightSchedule,
             desktopWidgetsVisible: root.desktopWidgetsVisible,
@@ -804,6 +807,7 @@ Singleton {
     onBatteryCriticalThresholdChanged: scheduleSave()
     onDockModeChanged: scheduleSave()
     onDockWindowPreviewsChanged: scheduleSave()
+    onDockWindowTooltipsChanged: scheduleSave()
     onNightLightEnabledChanged: {
         if (nightLightEnabled && !nightLightBackend) {
             nightLightDetectProc.running = true;
