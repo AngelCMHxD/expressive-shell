@@ -103,42 +103,50 @@ Singleton {
 
     function setVolume(val) {
         const clamped = Math.max(0, Math.min(1.0, val));
-        if (Pipewire.defaultAudioSink && Pipewire.defaultAudioSink.audio) {
-            Pipewire.defaultAudioSink.audio.volume = clamped;
-            if (clamped > 0 && Pipewire.defaultAudioSink.audio.muted) {
-                Pipewire.defaultAudioSink.audio.muted = false;
+        try {
+            const sink = Pipewire.defaultAudioSink;
+            if (sink && sink.ready && sink.audio) {
+                sink.audio.volume = clamped;
+                if (clamped > 0 && sink.audio.muted) sink.audio.muted = false;
+                return;
             }
-        } else {
-            Quickshell.execDetached(["wpctl", "set-volume", "@DEFAULT_AUDIO_SINK@", Math.round(clamped * 100) + "%"]);
-        }
+        } catch (e) {}
+        Quickshell.execDetached(["wpctl", "set-volume", "@DEFAULT_AUDIO_SINK@", Math.round(clamped * 100) + "%"]);
     }
 
     function setMicVolume(val) {
         const clamped = Math.max(0, Math.min(1.0, val));
-        if (Pipewire.defaultAudioSource && Pipewire.defaultAudioSource.audio) {
-            Pipewire.defaultAudioSource.audio.volume = clamped;
-            if (clamped > 0 && Pipewire.defaultAudioSource.audio.muted) {
-                Pipewire.defaultAudioSource.audio.muted = false;
+        try {
+            const src = Pipewire.defaultAudioSource;
+            if (src && src.ready && src.audio) {
+                src.audio.volume = clamped;
+                if (clamped > 0 && src.audio.muted) src.audio.muted = false;
+                return;
             }
-        } else {
-            Quickshell.execDetached(["wpctl", "set-volume", "@DEFAULT_AUDIO_SOURCE@", Math.round(clamped * 100) + "%"]);
-        }
+        } catch (e) {}
+        Quickshell.execDetached(["wpctl", "set-volume", "@DEFAULT_AUDIO_SOURCE@", Math.round(clamped * 100) + "%"]);
     }
 
     function toggleMute() {
-        if (Pipewire.defaultAudioSink && Pipewire.defaultAudioSink.audio) {
-            Pipewire.defaultAudioSink.audio.muted = !Pipewire.defaultAudioSink.audio.muted;
-        } else {
-            Quickshell.execDetached(["wpctl", "set-mute", "@DEFAULT_AUDIO_SINK@", "toggle"]);
-        }
+        try {
+            const sink = Pipewire.defaultAudioSink;
+            if (sink && sink.ready && sink.audio) {
+                sink.audio.muted = !sink.audio.muted;
+                return;
+            }
+        } catch (e) {}
+        Quickshell.execDetached(["wpctl", "set-mute", "@DEFAULT_AUDIO_SINK@", "toggle"]);
     }
 
     function toggleMicMute() {
-        if (Pipewire.defaultAudioSource && Pipewire.defaultAudioSource.audio) {
-            Pipewire.defaultAudioSource.audio.muted = !Pipewire.defaultAudioSource.audio.muted;
-        } else {
-            Quickshell.execDetached(["wpctl", "set-mute", "@DEFAULT_AUDIO_SOURCE@", "toggle"]);
-        }
+        try {
+            const src = Pipewire.defaultAudioSource;
+            if (src && src.ready && src.audio) {
+                src.audio.muted = !src.audio.muted;
+                return;
+            }
+        } catch (e) {}
+        Quickshell.execDetached(["wpctl", "set-mute", "@DEFAULT_AUDIO_SOURCE@", "toggle"]);
     }
 
     Process {

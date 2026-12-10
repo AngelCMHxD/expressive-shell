@@ -848,46 +848,56 @@ PanelWindow {
             spacing: 11
             transform: Translate { id: mainPageSlide; x: 0 }
 
-            // Top action header (Expressive Shell style: Wallpapers & Lock left, Power dropdown right)
+            // Top action header (Expressive Shell style: Wallpapers, Settings, Customize, SysMon, Lock left; Power right)
             RowLayout {
                 Layout.fillWidth: true
                 spacing: 6
+                z: 20
 
-                Rectangle {
+                component HeaderIconBtn: Rectangle {
+                    id: hBtn
+                    property string icon: ""
+                    property string tip: ""
+                    signal triggered()
                     Layout.preferredWidth: 32
                     Layout.preferredHeight: 32
                     radius: 16
-                    color: wpHdrM.containsMouse ? Theme.surfaceContainerHighest : "transparent"
-                    Text { anchors.centerIn: parent; text: "󰸉"; color: Theme.fgSurface; font.family: Theme.fontMono; font.pixelSize: 17 }
-                    MouseArea { id: wpHdrM; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: ShellState.toggleOverlay("wallpapers") }
+                    color: hM.containsMouse ? Theme.surfaceContainerHighest : "transparent"
+                    Behavior on color { ColorAnimation { duration: Motion.fast } }
+
+                    Text { anchors.centerIn: parent; text: hBtn.icon; color: Theme.fgSurface; font.family: Theme.fontMono; font.pixelSize: 17 }
+                    MouseArea { id: hM; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: hBtn.triggered() }
+
+                    Rectangle {
+                        visible: hM.containsMouse && hBtn.tip.length > 0
+                        anchors.horizontalCenter: parent.horizontalCenter
+                        anchors.top: parent.bottom
+                        anchors.topMargin: 6
+                        height: 22
+                        width: tipTxt.implicitWidth + 14
+                        radius: 8
+                        color: Theme.surfaceContainerHighest
+                        border.width: 1
+                        border.color: Theme.glassBorder
+                        z: 50
+
+                        Text {
+                            id: tipTxt
+                            anchors.centerIn: parent
+                            text: hBtn.tip
+                            color: Theme.fgSurface
+                            font.family: Theme.fontSans
+                            font.pixelSize: 10
+                            font.weight: Font.Medium
+                        }
+                    }
                 }
 
-                Rectangle {
-                    Layout.preferredWidth: 32
-                    Layout.preferredHeight: 32
-                    radius: 16
-                    color: cfgHdrM.containsMouse ? Theme.surfaceContainerHighest : "transparent"
-                    Text { anchors.centerIn: parent; text: "󰒓"; color: Theme.fgSurface; font.family: Theme.fontMono; font.pixelSize: 17 }
-                    MouseArea { id: cfgHdrM; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: qsWin.openSubPage("settings") }
-                }
-
-                Rectangle {
-                    Layout.preferredWidth: 32
-                    Layout.preferredHeight: 32
-                    radius: 16
-                    color: sysHdrM.containsMouse ? Theme.surfaceContainerHighest : "transparent"
-                    Text { anchors.centerIn: parent; text: "󰘚"; color: Theme.fgSurface; font.family: Theme.fontMono; font.pixelSize: 17 }
-                    MouseArea { id: sysHdrM; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: qsWin.openSubPage("sysmon") }
-                }
-
-                Rectangle {
-                    Layout.preferredWidth: 32
-                    Layout.preferredHeight: 32
-                    radius: 16
-                    color: lockHdrM.containsMouse ? Theme.surfaceContainerHighest : "transparent"
-                    Text { anchors.centerIn: parent; text: "󰌾"; color: Theme.fgSurface; font.family: Theme.fontMono; font.pixelSize: 16 }
-                    MouseArea { id: lockHdrM; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: { ShellState.closeOverlay(); SystemStatus.lockSession(); } }
-                }
+                HeaderIconBtn { icon: "󰸉"; tip: "Wallpapers"; onTriggered: ShellState.toggleOverlay("wallpapers") }
+                HeaderIconBtn { icon: "󰒓"; tip: "Shell settings"; onTriggered: qsWin.openSubPage("settings") }
+                HeaderIconBtn { icon: "󰕮"; tip: "Customize bar & controls"; onTriggered: qsWin.openSubPage("customize") }
+                HeaderIconBtn { icon: "󰘚"; tip: "System monitor"; onTriggered: qsWin.openSubPage("sysmon") }
+                HeaderIconBtn { icon: "󰌾"; tip: "Lock screen"; onTriggered: { ShellState.closeOverlay(); SystemStatus.lockSession(); } }
 
                 Item { Layout.fillWidth: true }
 
