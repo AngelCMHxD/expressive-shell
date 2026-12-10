@@ -5455,17 +5455,44 @@ PanelWindow {
                             clip: true
 
                             Rectangle {
+                                id: nlFill
                                 anchors.left: parent.left
                                 anchors.top: parent.top
                                 anchors.bottom: parent.bottom
                                 width: Math.max(parent.parent.parent.ratio > 0.01 ? 8 : 0, nlTrack.width * parent.parent.parent.ratio)
                                 radius: 4
+                                clip: true
                                 gradient: Gradient {
                                     orientation: Gradient.Horizontal
                                     GradientStop { position: 0.0; color: "#FBBF24" }
                                     GradientStop { position: 1.0; color: "#EA580C" }
                                 }
                                 Behavior on width { SpringAnimation { spring: Motion.morphSpring; damping: Motion.morphDamping } }
+
+                                // Subtle directional shimmer indicating warming (→) or cooling (←)
+                                Rectangle {
+                                    id: nlShimmer
+                                    visible: ShellState.nightLightEnabled && ShellState.nightLightDirection !== 0 && nlFill.width > 16
+                                    width: 28
+                                    anchors.top: parent.top
+                                    anchors.bottom: parent.bottom
+                                    opacity: 0.32
+                                    gradient: Gradient {
+                                        orientation: Gradient.Horizontal
+                                        GradientStop { position: 0.0; color: "transparent" }
+                                        GradientStop { position: 0.5; color: "#FFFFFF" }
+                                        GradientStop { position: 1.0; color: "transparent" }
+                                    }
+
+                                    NumberAnimation on x {
+                                        running: nlShimmer.visible && qsWin.isOpen && qsWin.activePage === "nightlight"
+                                        loops: Animation.Infinite
+                                        from: ShellState.nightLightDirection > 0 ? -nlShimmer.width : nlFill.width
+                                        to: ShellState.nightLightDirection > 0 ? nlFill.width : -nlShimmer.width
+                                        duration: 1900
+                                        easing.type: Easing.InOutSine
+                                    }
+                                }
                             }
                         }
                     }

@@ -25,6 +25,7 @@ Singleton {
     ]
     property real nightLightCurrentIntensity: 0
     property int nightLightCurrentKelvin: 6500
+    property int nightLightDirection: 0           // 1 = warming up, -1 = cooling down, 0 = steady
     property int _activeNightLightKelvin: 6500
     property int _pendingNightLightKelvin: 6500
     property bool _nightLightNeedsRestart: false
@@ -881,6 +882,7 @@ Singleton {
     function updateNightLight() {
         if (!nightLightEnabled || !Array.isArray(nightLightSchedule) || nightLightSchedule.length === 0) {
             nightLightCurrentIntensity = 0;
+            nightLightDirection = 0;
             applyNightLightKelvin(6500);
             return;
         }
@@ -890,6 +892,7 @@ Singleton {
 
         if (sorted.length === 1) {
             nightLightCurrentIntensity = sorted[0].intensity;
+            nightLightDirection = 0;
             applyNightLightKelvin(6500 - (nightLightCurrentIntensity / 100.0) * 4300);
             return;
         }
@@ -920,7 +923,9 @@ Singleton {
 
         const span = Math.max(0.001, nextMins - prevMins);
         const t = Math.max(0.0, Math.min(1.0, (curMins - prevMins) / span));
-        nightLightCurrentIntensity = prev.intensity + (next.intensity - prev.intensity) * t;
+        const diff = next.intensity - prev.intensity;
+        nightLightDirection = Math.abs(diff) < 0.5 ? 0 : (diff > 0 ? 1 : -1);
+        nightLightCurrentIntensity = prev.intensity + diff * t;
         applyNightLightKelvin(6500 - (nightLightCurrentIntensity / 100.0) * 4300);
     }
 
