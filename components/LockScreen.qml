@@ -953,28 +953,53 @@ Scope {
                 }
             }
 
-            // Bottom-right quick power pills
+            // Bottom-right quick power pills (with "Are you sure?" confirmation bubble)
             RowLayout {
+                id: powerRow
                 anchors.bottom: parent.bottom
                 anchors.right: parent.right
                 anchors.bottomMargin: 24
                 anchors.rightMargin: 28
                 spacing: 10
 
+                property string pendingAction: ""
+
+                function runAction(action) {
+                    powerRow.pendingAction = "";
+                    if (action === "suspend") SystemStatus.suspendSystem();
+                    else if (action === "reboot") SystemStatus.rebootSystem();
+                    else if (action === "poweroff") SystemStatus.poweroffSystem();
+                }
+
+                // Auto-dismiss the confirmation if left untouched
+                Timer {
+                    id: confirmDismissTimer
+                    interval: 5000
+                    onTriggered: powerRow.pendingAction = ""
+                }
+
+                Connections {
+                    target: ShellState
+                    function onLockedChanged() { powerRow.pendingAction = ""; }
+                }
+
                 Repeater {
                     model: [
-                        { icon: "󰤄", action: "suspend" },
-                        { icon: "󰜉", action: "reboot" },
-                        { icon: "󰐥", action: "poweroff" }
+                        { icon: "󰤄", action: "suspend", label: "Sleep" },
+                        { icon: "󰜉", action: "reboot", label: "Restart" },
+                        { icon: "󰐥", action: "poweroff", label: "Shut down" }
                     ]
 
                     delegate: Rectangle {
+                        id: powerPill
                         required property var modelData
+                        readonly property bool isDanger: modelData.action === "poweroff"
+                        readonly property bool confirming: powerRow.pendingAction === modelData.action
                         Layout.preferredWidth: 40
                         Layout.preferredHeight: 40
                         radius: pm.pressed ? 12 : 20
-                        color: pm.containsMouse
-                            ? (modelData.action === "poweroff" ? Theme.error : Theme.primaryContainer)
+                        color: (pm.containsMouse || confirming)
+                            ? (isDanger ? Theme.error : Theme.primaryContainer)
                             : Theme.alpha(Theme.surfaceContainerHigh, 0.8)
                         border.width: 1
                         border.color: Theme.glassBorder
@@ -986,7 +1011,7 @@ Scope {
                         Text {
                             anchors.centerIn: parent
                             text: modelData.icon
-                            color: pm.containsMouse && modelData.action === "poweroff" ? Theme.fgError : Theme.fgSurface
+                            color: (pm.containsMouse || powerPill.confirming) && powerPill.isDanger ? Theme.fgError : Theme.fgSurface
                             font.family: Theme.fontMono
                             font.pixelSize: 17
                         }
@@ -997,9 +1022,89 @@ Scope {
                             hoverEnabled: true
                             cursorShape: Qt.PointingHandCursor
                             onClicked: {
-                                if (modelData.action === "suspend") SystemStatus.suspendSystem();
-                                else if (modelData.action === "reboot") SystemStatus.rebootSystem();
-                                else if (modelData.action === "poweroff") SystemStatus.poweroffSystem();
+                                if (powerPill.confirming) {
+                                    powerRow.pendingAction = "";
+                                } else {
+                                    powerRow.pendingAction = powerPill.modelData.action;
+                                    confirmDismissTimer.restart();
+                                }
+                            }
+                        }
+
+                        // "Are you sure?" confirmation bubble above the pill
+                        Rectangle {
+                            id: confirmBubble
+                            anchors.right: parent.right
+                            anchors.bottom: parent.top
+                            anchors.bottomMargin: 10
+                            width: confirmCol.implicitWidth + 24
+                            height: confirmCol.implicitHeight + 20
+                            radius: 18
+                            color: Theme.glassSurfaceHigh
+                            border.width: 1
+                            border.color: Theme.glassBorder
+
+                            visible: opacity > 0.01
+                            opacity: powerPill.confirming ? 1.0 : 0.0
+                            scale: powerPill.confirming ? 1.0 : 0.88
+                            transformOrigin: Item.BottomRight
+                            Behavior on opacity { NumberAnimation { duration: 140; easing.type: Easing.OutCubic } }
+                            Behavior on scale { SpringAnimation { spring: Motion.spatialSpring; damping: Motion.spatialDamping } }
+
+                            ColumnLayout {
+                                id: confirmCol
+                                anchors.centerIn: parent
+                                spacing: 8
+
+                                Text {
+                                    Layout.alignment: Qt.AlignHCenter
+                                    text: "Are you sure?"
+                                    color: Theme.fgSurface
+                                    font.family: Theme.fontSans
+                                    font.pixelSize: 12
+                                    font.weight: Font.DemiBold
+                                }
+
+                                Rectangle {
+                                    Layout.alignment: Qt.AlignHCenter
+                                    Layout.preferredHeight: 34
+                                    Layout.preferredWidth: confirmRow.implicitWidth + 28
+                                    radius: confirmM.pressed ? 12 : 17
+                                    color: powerPill.isDanger
+                                        ? (confirmM.containsMouse ? Qt.lighter(Theme.error, 1.12) : Theme.error)
+                                        : (confirmM.containsMouse ? Qt.lighter(Theme.primary, 1.12) : Theme.primary)
+                                    Behavior on color { ColorAnimation { duration: Motion.fast } }
+                                    Behavior on radius { NumberAnimation { duration: Motion.fast } }
+
+                                    RowLayout {
+                                        id: confirmRow
+                                        anchors.centerIn: parent
+                                        spacing: 7
+
+                                        Text {
+                                            text: powerPill.modelData.icon
+                                            color: powerPill.isDanger ? Theme.fgError : Theme.fgPrimary
+                                            font.family: Theme.fontMono
+                                            font.pixelSize: 15
+                                        }
+                                        Text {
+                                            text: powerPill.modelData.label
+                                            color: powerPill.isDanger ? Theme.fgError : Theme.fgPrimary
+                                            font.family: Theme.fontSans
+                                            font.pixelSize: 12
+                                            font.weight: Font.DemiBold
+                                        }
+                                    }
+
+                                    MouseArea {
+                                        id: confirmM
+                                        anchors.fill: parent
+                                        enabled: powerPill.confirming
+                                        hoverEnabled: true
+                                        cursorShape: Qt.PointingHandCursor
+                                        onClicked: powerRow.runAction(powerPill.modelData.action)
+                                    }
+                                }
                             }
                         }
                     }
