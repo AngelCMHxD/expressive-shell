@@ -395,8 +395,27 @@ Scope {
                     anchors.rightMargin: 28
                     spacing: 12
 
+                    // Speaker muted indicator
                     Text {
-                        text: SystemStatus.wifiConnected ? "󰤨" : "󰤭"
+                        visible: SystemStatus.muted
+                        text: "󰖁"
+                        color: Theme.error
+                        font.family: Theme.fontMono
+                        font.pixelSize: 15
+                    }
+
+                    // Mic muted indicator
+                    Text {
+                        visible: SystemStatus.micMuted
+                        text: "󰍭"
+                        color: Theme.error
+                        font.family: Theme.fontMono
+                        font.pixelSize: 15
+                    }
+
+                    // Network (Wi-Fi or Ethernet fallback)
+                    Text {
+                        text: SystemStatus.wifiIconForSignal(SystemStatus.wifiSignal)
                         color: Theme.fgSurface
                         font.family: Theme.fontMono
                         font.pixelSize: 15
