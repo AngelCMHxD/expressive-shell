@@ -962,6 +962,7 @@ Scope {
 
                 // Bottom: Shared Android M3 Expressive Lockscreen Media Card (independently anchored)
                 MediaCard {
+                    visible: !(ShellState.hidePausedLockMedia && !Media.playing)
                     anchors.horizontalCenter: parent.horizontalCenter
                     anchors.bottom: parent.bottom
                     anchors.bottomMargin: Math.round(Math.max(48, parent.height * 0.08))
