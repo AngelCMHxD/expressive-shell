@@ -309,11 +309,14 @@ Singleton {
         if (!s) return "";
         if (s.startsWith("/")) return "file://" + s;
         if (s.startsWith("file://") || s.startsWith("image://")) return s;
-        return Quickshell.iconPath(s, true) || "";
+        return Quickshell.iconPath(s, false) || "";
     }
 
     function iconForAppId(appId) {
-        const fallback = _resolveIconName("application-x-executable") || _resolveIconName("system-run") || "";
+        const fallback = _resolveIconName("application-x-executable")
+            || _resolveIconName("system-run")
+            || Quickshell.iconPath("application-x-executable", true)
+            || "";
         if (!appId) return fallback;
 
         const overrides = {
