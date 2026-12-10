@@ -1216,6 +1216,7 @@ PanelWindow {
                             property int pct: SystemStatus.batteryPercent
                             property bool charging: SystemStatus.batteryCharging
                             property bool qsOpen: statusPill.qsOpen
+                            readonly property real fillW: Math.max(0, Math.min(27, 27 * (pct / 100.0)))
                             property color fillCol: qsOpen
                                 ? Theme.fgPrimary
                                 : (charging ? Theme.primary : (pct <= ShellState.batteryWarnThreshold ? Theme.error : Theme.fgSurface))
@@ -1257,7 +1258,6 @@ PanelWindow {
                                 ctx.fillRect(0.5, y0, bodyW, bodyH);
 
                                 // Proportional fill left-to-right
-                                const fillW = Math.max(0, Math.min(bodyW, bodyW * (pct / 100.0)));
                                 ctx.fillStyle = fillCol;
                                 ctx.fillRect(0.5, y0, fillW, bodyH);
                                 ctx.restore();
@@ -1271,20 +1271,79 @@ PanelWindow {
                             }
                         }
 
-                        // Centered bold battery number inside the horizontal capsule
-                        Text {
+                        // Dual-color clipped QML Text anchored directly to batCanvas (no manual y offsets)
+                        Item {
+                            anchors.top: batCanvas.top
+                            anchors.bottom: batCanvas.bottom
+                            x: batCanvas.x + 0.5
+                            width: batCanvas.fillW
+                            clip: true
+
+                            Text {
+                                x: 13.5 - width / 2
+                                anchors.verticalCenter: parent.verticalCenter
+                                text: SystemStatus.batteryPercent
+                                color: statusPill.qsOpen
+                                    ? Theme.primary
+                                    : (SystemStatus.batteryCharging
+                                        ? Theme.fgPrimary
+                                        : (SystemStatus.batteryPercent <= ShellState.batteryWarnThreshold ? Theme.fgError : Theme.surface))
+                                font.family: Theme.fontSans
+                                font.pixelSize: 12
+                                font.weight: Font.Bold
+                                Behavior on color { ColorAnimation { duration: Motion.fast } }
+                            }
+                        }
+
+                        Item {
+                            anchors.top: batCanvas.top
+                            anchors.bottom: batCanvas.bottom
+                            x: batCanvas.x + 0.5 + batCanvas.fillW
+                            width: Math.max(0, 27 - batCanvas.fillW)
+                            clip: true
+
+                            Text {
+                                x: 13.5 - batCanvas.fillW - width / 2
+                                anchors.verticalCenter: parent.verticalCenter
+                                text: SystemStatus.batteryPercent
+                                color: statusPill.iconFg
+                                font.family: Theme.fontSans
+                                font.pixelSize: 12
+                                font.weight: Font.Bold
+                                Behavior on color { ColorAnimation { duration: Motion.fast } }
+                            }
+                        }
+                    }
+
+                    // Charging lightning bolt indicator (unmistakable regardless of theme color)
+                    StatusIconSlot {
+                        shown: SystemStatus.hasBattery && SystemStatus.batteryCharging
+                        contentW: 9
+                        gapBefore: 3
+                        gapAfter: 0
+
+                        Canvas {
                             anchors.centerIn: parent
-                            anchors.horizontalCenterOffset: -1.5
-                            text: SystemStatus.batteryPercent
-                            color: statusPill.qsOpen
-                                ? Theme.primary
-                                : (SystemStatus.batteryCharging
-                                    ? Theme.fgPrimary
-                                    : (SystemStatus.batteryPercent <= ShellState.batteryWarnThreshold ? Theme.fgError : Theme.surface))
-                            font.family: Theme.fontSans
-                            font.pixelSize: 10
-                            font.weight: Font.Bold
-                            Behavior on color { ColorAnimation { duration: Motion.fast } }
+                            width: 9
+                            height: 14
+                            property color col: statusPill.qsOpen ? Theme.fgPrimary : Theme.primary
+                            Behavior on col { ColorAnimation { duration: Motion.fast } }
+                            onColChanged: requestPaint()
+                            Component.onCompleted: requestPaint()
+                            onPaint: {
+                                const ctx = getContext("2d");
+                                ctx.clearRect(0, 0, width, height);
+                                ctx.fillStyle = col;
+                                ctx.beginPath();
+                                ctx.moveTo(5.6, 1.0);
+                                ctx.lineTo(1.2, 7.8);
+                                ctx.lineTo(4.4, 7.8);
+                                ctx.lineTo(3.4, 13.0);
+                                ctx.lineTo(7.8, 6.2);
+                                ctx.lineTo(4.6, 6.2);
+                                ctx.closePath();
+                                ctx.fill();
+                            }
                         }
                     }
                 }
