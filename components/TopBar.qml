@@ -108,6 +108,14 @@ PanelWindow {
         anchors.leftMargin: 14
         anchors.rightMargin: 14
 
+        // Clicking empty space on the top bar closes any open shade
+        MouseArea {
+            anchors.fill: parent
+            enabled: ShellState.activeOverlay.length > 0
+            acceptedButtons: Qt.LeftButton | Qt.RightButton
+            onClicked: ShellState.closeOverlay()
+        }
+
         // =====================================================================
         // LEFT: Bare Android Desktop Clock + Date (opens Notifications & Calendar shade)
         // =====================================================================
