@@ -6,7 +6,7 @@ import Quickshell.Wayland
 import "../theme"
 import "../services"
 
-// Expressive-style centered floating M3 Expressive App Launcher
+// Adaptive Expressive Hub + Spotlight/Raycast Hybrid App Launcher
 PanelWindow {
     id: launcherWin
 
@@ -40,7 +40,7 @@ PanelWindow {
             launcherWin.morphStart = false;
             card.state = "open";
             if (wasMorph) launcherSlideAnim.restart();
-            ShellState.reportOverlayGeometry("launcher", 648, 510, 0);
+            ShellState.reportOverlayGeometry("launcher", 680, 540, 0);
             searchInput.forceActiveFocus();
         }
     }
@@ -72,70 +72,279 @@ PanelWindow {
     WlrLayershell.layer: WlrLayer.Overlay
     WlrLayershell.keyboardFocus: isOpen ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
 
+    // =========================================================================
+    // State
+    // =========================================================================
     property string query: ""
+    readonly property string trimmedQuery: query.trim()
+    readonly property bool isSearchMode: trimmedQuery.length > 0
+    readonly property string queryMode: {
+        if (trimmedQuery.startsWith("!") || Bangs.parse(trimmedQuery) !== null) return "bang";
+        if (trimmedQuery.startsWith("=")) return "calc";
+        if (trimmedQuery.startsWith(">")) return "run";
+        if (trimmedQuery.startsWith("?")) return "web";
+        if (evalMath(trimmedQuery) !== null) return "calc";
+        return "search";
+    }
+
+    property string activeCategory: "All"
+    property bool listViewMode: false
     property int selectedIdx: 0
     property real lastMouseX: -1
     property real lastMouseY: -1
     property var appLookup: ({})
+    property var availableCategories: ["All", "Pinned"]
 
-    // Incremental ListModel so GridView add/remove/move transitions animate smoothly while typing
-    ListModel {
-        id: appModel
+    // Browse mode model (incremental ListModel for smooth GridView/ListView transitions)
+    ListModel { id: appModel }
+
+    // Search/Command mode unified ranked results
+    ListModel { id: searchModel }
+
+    // =========================================================================
+    // Built-in Quick Shell & System Commands
+    // =========================================================================
+    readonly property var systemCommands: [
+        { id: "cmd:settings",    name: "Shell Settings",     desc: "Open Expressive Shell settings",           icon: "󰒓", keywords: "settings config preferences" },
+        { id: "cmd:customize",   name: "Customize Bar",      desc: "Customize top bar, dock & controls",       icon: "󰕮", keywords: "customize bar dock layout" },
+        { id: "cmd:wallpapers",  name: "Wallpapers",         desc: "Open wallpaper picker & theme generator",  icon: "󰸉", keywords: "wallpaper background theme" },
+        { id: "cmd:sysmon",      name: "System Monitor",     desc: "View CPU, RAM, disk & processes",          icon: "󰘚", keywords: "system monitor cpu ram htop" },
+        { id: "cmd:screenshot",  name: "Screenshot",         desc: "Capture region, window or full screen",    icon: "󰄀", keywords: "screenshot capture snip" },
+        { id: "cmd:clipboard",   name: "Clipboard History",  desc: "Browse & paste recent clipboard items",    icon: "󰅌", keywords: "clipboard paste history" },
+        { id: "cmd:emoji",       name: "Emoji Picker",       desc: "Search and copy emojis",                   icon: "󰞅", keywords: "emoji smiley unicode" },
+        { id: "cmd:dnd",         name: "Toggle Do Not Disturb", desc: "Mute or unmute notification popups",    icon: "󰂛", keywords: "dnd notifications mute quiet" },
+        { id: "cmd:update",      name: "Check for Updates",  desc: "Check Expressive Shell repo for updates",  icon: "󰚰", keywords: "update upgrade pull git" },
+        { id: "cmd:reload",      name: "Reload Shell",       desc: "Restart Quickshell to refresh config",     icon: "󰑓", keywords: "reload restart quickshell" },
+        { id: "cmd:lock",        name: "Lock Screen",        desc: "Lock the current session",                 icon: "󰌾", keywords: "lock screen session" },
+        { id: "cmd:suspend",     name: "Suspend / Sleep",    desc: "Put the computer to sleep",                icon: "󰤄", keywords: "sleep suspend hibernate" },
+        { id: "cmd:reboot",      name: "Reboot",             desc: "Restart the computer",                     icon: "󰜉", keywords: "reboot restart system" },
+        { id: "cmd:poweroff",    name: "Power Off",          desc: "Shut down the computer",                   icon: "󰐥", keywords: "shutdown poweroff turn off" }
+    ]
+
+    function executeSystemCommand(cmdId) {
+        ShellState.closeOverlay();
+        switch (cmdId) {
+        case "cmd:settings":
+            ShellState.qsInitialPage = "settings";
+            ShellState.toggleOverlay("quicksettings", modelData.name);
+            break;
+        case "cmd:customize":
+            ShellState.qsInitialPage = "customize";
+            ShellState.toggleOverlay("quicksettings", modelData.name);
+            break;
+        case "cmd:wallpapers":
+            ShellState.toggleOverlay("wallpapers", modelData.name);
+            break;
+        case "cmd:sysmon":
+            ShellState.qsInitialPage = "sysmon";
+            ShellState.toggleOverlay("quicksettings", modelData.name);
+            break;
+        case "cmd:screenshot":
+            ShellState.toggleOverlay("screenshot", modelData.name);
+            break;
+        case "cmd:clipboard":
+            ShellState.toggleOverlay("clipboard", modelData.name);
+            break;
+        case "cmd:emoji":
+            ShellState.toggleOverlay("emoji", modelData.name);
+            break;
+        case "cmd:dnd":
+            ShellState.dnd = !ShellState.dnd;
+            break;
+        case "cmd:update":
+            UpdateChecker.requestCheck(true);
+            break;
+        case "cmd:reload":
+            Quickshell.execDetached(["sh", "-c", "pkill -x qs 2>/dev/null; pkill -x quickshell 2>/dev/null; sleep 0.2; exec qs"]);
+            break;
+        case "cmd:lock":
+            SystemStatus.lockSession();
+            break;
+        case "cmd:suspend":
+            SystemStatus.suspendSystem();
+            break;
+        case "cmd:reboot":
+            SystemStatus.rebootSystem();
+            break;
+        case "cmd:poweroff":
+            SystemStatus.poweroffSystem();
+            break;
+        }
     }
 
-    function computeFiltered() {
+    // =========================================================================
+    // Safe Inline Calculator (supports +, -, *, /, %, ^, (), sqrt, sin, cos, tan, log, abs, pi, e)
+    // =========================================================================
+    function evalMath(raw) {
+        let s = String(raw || "").trim();
+        if (s.startsWith("=")) s = s.slice(1).trim();
+        if (s.length === 0) return null;
+        // Must contain at least one digit and one operator/function/paren (avoid triggering on plain numbers or words)
+        if (!/[0-9]/.test(s)) return null;
+        if (!raw.trim().startsWith("=") && !/[+\-*/^%()]/.test(s)) return null;
+
+        // Whitelist characters only
+        if (!/^[0-9a-zA-Z+\-*/^%().,\s]+$/.test(s)) return null;
+
+        // Replace constants & functions with Math.* equivalents
+        const replaced = s
+            .replace(/\^/g, "**")
+            .replace(/\bpi\b/gi, "Math.PI")
+            .replace(/\be\b/g, "Math.E")
+            .replace(/\b(sqrt|abs|round|floor|ceil|sin|cos|tan|log|log10|min|max|pow)\b/gi, m => "Math." + m.toLowerCase());
+
+        // Reject any remaining bare identifiers that aren't Math.*
+        const stripped = replaced.replace(/Math\.(PI|E|sqrt|abs|round|floor|ceil|sin|cos|tan|log|log10|min|max|pow)/g, "");
+        if (/[a-zA-Z_]/.test(stripped)) return null;
+
+        try {
+            const val = Function("\"use strict\"; return (" + replaced + ");")();
+            if (typeof val !== "number" || !isFinite(val)) return null;
+            // Format cleanly (avoid floating point noise like 0.30000000000000004)
+            const rounded = Math.round(val * 1e10) / 1e10;
+            return String(rounded);
+        } catch (e) {
+            return null;
+        }
+    }
+
+    // =========================================================================
+    // Fuzzy Search + Rich-Text Match Highlighting
+    // =========================================================================
+    function escapeHtml(str) {
+        return String(str || "")
+            .replace(/&/g, "&amp;")
+            .replace(/</g, "&lt;")
+            .replace(/>/g, "&gt;");
+    }
+
+    function fuzzyScore(text, q) {
+        const t = String(text || "").toLowerCase();
+        if (!q || !t) return { score: 0, indices: [] };
+        // Exact prefix match gets highest score
+        if (t.startsWith(q)) {
+            const idx = [];
+            for (let i = 0; i < q.length; i++) idx.push(i);
+            return { score: 120 + (q.length / t.length) * 30, indices: idx };
+        }
+        // Contiguous substring match
+        const subPos = t.indexOf(q);
+        if (subPos !== -1) {
+            const idx = [];
+            for (let i = 0; i < q.length; i++) idx.push(subPos + i);
+            const wordBoundary = (subPos === 0 || /[\s\-_.]/.test(t[subPos - 1])) ? 25 : 0;
+            return { score: 85 + wordBoundary - subPos * 0.5, indices: idx };
+        }
+        // Subsequence fuzzy match
+        let qi = 0;
+        let score = 0;
+        let lastIdx = -2;
+        const indices = [];
+        for (let ti = 0; ti < t.length && qi < q.length; ti++) {
+            if (t[ti] === q[qi]) {
+                indices.push(ti);
+                score += 10;
+                if (ti === lastIdx + 1) score += 8; // consecutive bonus
+                if (ti === 0 || /[\s\-_.]/.test(t[ti - 1])) score += 12; // word start bonus
+                lastIdx = ti;
+                qi++;
+            }
+        }
+        if (qi < q.length) return { score: 0, indices: [] };
+        return { score: score - (t.length - q.length) * 0.15, indices: indices };
+    }
+
+    function highlightMatches(text, indices) {
+        const s = String(text || "");
+        if (!indices || indices.length === 0) return escapeHtml(s);
+        const set = new Set(indices);
+        const hlColor = String(Theme.primary);
+        let out = "";
+        for (let i = 0; i < s.length; i++) {
+            const ch = escapeHtml(s[i]);
+            if (set.has(i)) out += "<b><font color=\"" + hlColor + "\">" + ch + "</font></b>";
+            else out += ch;
+        }
+        return out;
+    }
+
+    // =========================================================================
+    // Category Classification
+    // =========================================================================
+    function categoryForApp(app) {
+        const cats = (app.categories || []).map(c => String(c).toLowerCase());
+        const has = list => cats.some(c => list.includes(c));
+        if (has(["network", "webbrowser", "email", "chat", "instantmessaging", "p2p", "ircclient"])) return "Internet";
+        if (has(["development", "ide", "building", "debugger", "revisioncontrol", "webdevelopment"])) return "Dev";
+        if (has(["audiovideo", "audio", "video", "music", "player", "recorder", "tv"])) return "Media";
+        if (has(["game", "arcade", "actiongame", "adventuregame", "simulation", "strategygame"])) return "Games";
+        if (has(["graphics", "2dgraphics", "3dgraphics", "photography", "rastergraphics", "vectorgraphics"])) return "Graphics";
+        if (has(["office", "wordprocessor", "spreadsheet", "presentation", "calendar", "finance"])) return "Office";
+        if (has(["system", "settings", "utility", "terminalemulator", "filemanager", "monitor", "packagemanager"])) return "System";
+        return "Other";
+    }
+
+    // =========================================================================
+    // Browse Mode Model Sync
+    // =========================================================================
+    function computeBrowseApps() {
         const all = DesktopEntries.applications.values || [];
-        const q = query.trim().toLowerCase();
         const items = [];
         const lookup = {};
+        const catCounts = {};
+
         for (let i = 0; i < all.length; i++) {
             const app = all[i];
             if (!app || app.noDisplay) continue;
             lookup[app.id] = app;
-            if (q.length > 0) {
-                const name = (app.name || "").toLowerCase();
-                const generic = (app.genericName || "").toLowerCase();
-                const comment = (app.comment || "").toLowerCase();
-                const id = (app.id || "").toLowerCase();
-                if (!name.includes(q) && !generic.includes(q) && !comment.includes(q) && !id.includes(q)) {
-                    continue;
-                }
-            }
+            const cat = categoryForApp(app);
+            catCounts[cat] = (catCounts[cat] || 0) + 1;
+
+            if (activeCategory === "Pinned" && !ShellState.isAppPinned(app.id)) continue;
+            if (activeCategory === "Frequent" && ShellState.appLaunchCount(app.id) <= 0) continue;
+            if (activeCategory !== "All" && activeCategory !== "Pinned" && activeCategory !== "Frequent" && cat !== activeCategory) continue;
+
             items.push(app);
         }
+
+        // Update available categories list
+        const order = ["Internet", "Dev", "Media", "System", "Office", "Graphics", "Games", "Other"];
+        const nextCats = ["All", "Pinned"];
+        const hasFrequent = all.some(a => a && !a.noDisplay && ShellState.appLaunchCount(a.id) > 0);
+        if (hasFrequent) nextCats.push("Frequent");
+        for (const c of order) {
+            if (catCounts[c] > 0) nextCats.push(c);
+        }
+        availableCategories = nextCats;
+
         items.sort((a, b) => {
-            if (q.length > 0) {
-                const aStarts = (a.name || "").toLowerCase().startsWith(q) ? 0 : 1;
-                const bStarts = (b.name || "").toLowerCase().startsWith(q) ? 0 : 1;
-                if (aStarts !== bStarts) return aStarts - bStarts;
-            }
-            if (ShellState.launcherSortByUsage) {
+            if (activeCategory === "Frequent" || ShellState.launcherSortByUsage) {
                 const ca = ShellState.appLaunchCount(a.id);
                 const cb = ShellState.appLaunchCount(b.id);
                 if (ca !== cb) return cb - ca;
             }
             return (a.name || "").localeCompare(b.name || "");
         });
+
         appLookup = lookup;
         return items;
     }
 
-    function syncApps() {
-        const next = computeFiltered();
+    function syncBrowseApps() {
+        const next = computeBrowseApps();
         const nextIds = new Set(next.map(a => a.id));
 
-        // 1. Remove items no longer matching (triggers GridView.remove transition)
         for (let i = appModel.count - 1; i >= 0; i--) {
             if (!nextIds.has(appModel.get(i).appId)) {
                 appModel.remove(i);
             }
         }
 
-        // 2. Insert new items or move existing items into sorted position
         for (let targetIdx = 0; targetIdx < next.length; targetIdx++) {
             const app = next[targetIdx];
-            const iconPath = Umbriel.iconForAppId(app.id)
-                || Umbriel._resolveIconName(app.icon);
+            const iconPath = Umbriel.iconForAppId(app.id) || Umbriel._resolveIconName(app.icon);
+            const desc = app.comment || app.genericName || "";
+            const cat = categoryForApp(app);
 
             let curIdx = -1;
             for (let j = targetIdx; j < appModel.count; j++) {
@@ -149,7 +358,9 @@ PanelWindow {
                 appModel.insert(targetIdx, {
                     appId: app.id,
                     appName: app.name || app.id,
-                    appIcon: iconPath
+                    appIcon: iconPath,
+                    appDesc: desc,
+                    appCat: cat
                 });
             } else if (curIdx !== targetIdx) {
                 appModel.move(curIdx, targetIdx, 1);
@@ -157,26 +368,235 @@ PanelWindow {
         }
     }
 
-    Component.onCompleted: syncApps()
+    // =========================================================================
+    // Search & Command Mode Sync (Spotlight / Raycast ranked list)
+    // =========================================================================
+    function syncSearchResults() {
+        searchModel.clear();
+        const raw = trimmedQuery;
+        if (raw.length === 0) return;
+
+        const q = raw.toLowerCase();
+
+        // 0. Helium-style local !bangs (`!yt lofi`, `lofi !yt`, or `!` autocomplete)
+        if (raw === "!") {
+            const sugs = Bangs.suggest("", 12);
+            for (let i = 0; i < sugs.length; i++) {
+                const s = sugs[i];
+                searchModel.append({
+                    kind: "bang_fill",
+                    itemId: "!" + s.trigger + " ",
+                    titleHtml: "<b>!" + escapeHtml(s.trigger) + "</b>  —  " + escapeHtml(s.name),
+                    subtitle: "Press Enter to search " + s.name,
+                    badge: "BANG",
+                    iconSource: "",
+                    iconGlyph: "󱐋"
+                });
+            }
+            return;
+        }
+        const bangParsed = Bangs.parse(raw);
+        if (bangParsed !== null) {
+            if (bangParsed.entry) {
+                const siteName = bangParsed.entry[0];
+                const url = Bangs.resolveUrl(bangParsed.entry, bangParsed.query);
+                searchModel.append({
+                    kind: "bang_open",
+                    itemId: url,
+                    titleHtml: bangParsed.query.length > 0
+                        ? ("Search <b>" + escapeHtml(siteName) + "</b> for <b>" + escapeHtml(bangParsed.query) + "</b>")
+                        : ("Open <b>" + escapeHtml(siteName) + "</b>"),
+                    subtitle: url,
+                    badge: "!" + bangParsed.trigger.toUpperCase(),
+                    iconSource: "",
+                    iconGlyph: "󱐋"
+                });
+            }
+            if (bangParsed.position === "start" && bangParsed.query.length === 0) {
+                const sugs = Bangs.suggest(bangParsed.trigger, 12);
+                for (let i = 0; i < sugs.length; i++) {
+                    const s = sugs[i];
+                    if (bangParsed.entry && s.trigger === bangParsed.trigger) continue;
+                    searchModel.append({
+                        kind: "bang_fill",
+                        itemId: "!" + s.trigger + " ",
+                        titleHtml: "<b>!" + escapeHtml(s.trigger) + "</b>  —  " + escapeHtml(s.name),
+                        subtitle: "Press Enter to search " + s.name,
+                        badge: "BANG",
+                        iconSource: "",
+                        iconGlyph: "󱐋"
+                    });
+                }
+            }
+            if (searchModel.count > 0) return;
+        }
+
+        // 1. Run shell command mode (`> cmd`)
+        if (raw.startsWith(">")) {
+            const cmd = raw.slice(1).trim();
+            if (cmd.length > 0) {
+                searchModel.append({
+                    kind: "run",
+                    itemId: cmd,
+                    titleHtml: "Run <b>" + escapeHtml(cmd) + "</b>",
+                    subtitle: "Execute command in background shell",
+                    badge: "RUN",
+                    iconSource: "",
+                    iconGlyph: "󰆍"
+                });
+                searchModel.append({
+                    kind: "run_term",
+                    itemId: cmd,
+                    titleHtml: "Run in terminal: <b>" + escapeHtml(cmd) + "</b>",
+                    subtitle: "Open in terminal window",
+                    badge: "TERM",
+                    iconSource: "",
+                    iconGlyph: "󰞷"
+                });
+            }
+            return;
+        }
+
+        // 2. Web search mode (`? query`)
+        if (raw.startsWith("?")) {
+            const term = raw.slice(1).trim();
+            if (term.length > 0) {
+                searchModel.append({
+                    kind: "web",
+                    itemId: term,
+                    titleHtml: "Search web for <b>" + escapeHtml(term) + "</b>",
+                    subtitle: "Open in default browser",
+                    badge: "WEB",
+                    iconSource: "",
+                    iconGlyph: "󰖟"
+                });
+            }
+            return;
+        }
+
+        // 3. Inline Calculator (`= expr` or auto-detected math)
+        const mathAns = evalMath(raw);
+        if (mathAns !== null) {
+            const expr = raw.startsWith("=") ? raw.slice(1).trim() : raw;
+            searchModel.append({
+                kind: "calc",
+                itemId: mathAns,
+                titleHtml: "<b>" + escapeHtml(mathAns) + "</b>",
+                subtitle: expr + "  ·  Press Enter to copy result",
+                badge: "CALC",
+                iconSource: "",
+                iconGlyph: "󰪚"
+            });
+            if (raw.startsWith("=")) return;
+        }
+
+        const scored = [];
+
+        // 4. Match System / Shell Commands
+        for (let i = 0; i < systemCommands.length; i++) {
+            const c = systemCommands[i];
+            const mName = fuzzyScore(c.name, q);
+            const mKw = fuzzyScore(c.keywords, q);
+            const best = Math.max(mName.score, mKw.score * 0.85);
+            if (best > 0) {
+                scored.push({
+                    score: best + 5,
+                    kind: "cmd",
+                    itemId: c.id,
+                    titleHtml: mName.score > 0 ? highlightMatches(c.name, mName.indices) : escapeHtml(c.name),
+                    subtitle: c.desc,
+                    badge: "ACTION",
+                    iconSource: "",
+                    iconGlyph: c.icon
+                });
+            }
+        }
+
+        // 5. Fuzzy-match Apps
+        const all = DesktopEntries.applications.values || [];
+        const lookup = {};
+        for (let i = 0; i < all.length; i++) {
+            const app = all[i];
+            if (!app || app.noDisplay) continue;
+            lookup[app.id] = app;
+
+            const name = app.name || app.id;
+            const mName = fuzzyScore(name, q);
+            const mGen = fuzzyScore(app.genericName || "", q);
+            const mCom = fuzzyScore(app.comment || "", q);
+            const mId = fuzzyScore(app.id || "", q);
+            const best = Math.max(mName.score, mGen.score * 0.8, mCom.score * 0.65, mId.score * 0.75);
+            if (best <= 0) continue;
+
+            const usageBoost = ShellState.launcherSortByUsage ? Math.min(20, ShellState.appLaunchCount(app.id) * 2) : 0;
+            const iconPath = Umbriel.iconForAppId(app.id) || Umbriel._resolveIconName(app.icon);
+            scored.push({
+                score: best + usageBoost,
+                kind: "app",
+                itemId: app.id,
+                titleHtml: mName.score > 0 ? highlightMatches(name, mName.indices) : escapeHtml(name),
+                subtitle: app.comment || app.genericName || app.id,
+                badge: categoryForApp(app).toUpperCase(),
+                iconSource: iconPath,
+                iconGlyph: ""
+            });
+        }
+        appLookup = lookup;
+
+        scored.sort((a, b) => b.score - a.score);
+        const limit = Math.min(scored.length, 40);
+        for (let i = 0; i < limit; i++) {
+            searchModel.append(scored[i]);
+        }
+
+        // 6. Web search fallback at bottom
+        searchModel.append({
+            kind: "web",
+            itemId: raw,
+            titleHtml: "Search web for <b>" + escapeHtml(raw) + "</b>",
+            subtitle: "Open in default browser",
+            badge: "WEB",
+            iconSource: "",
+            iconGlyph: "󰖟"
+        });
+    }
+
+    function syncAll() {
+        if (isSearchMode) syncSearchResults();
+        else syncBrowseApps();
+    }
+
+    Component.onCompleted: syncBrowseApps()
 
     Connections {
         target: ShellState
-        function onLauncherSortByUsageChanged() { launcherWin.syncApps(); }
+        function onLauncherSortByUsageChanged() { launcherWin.syncAll(); }
+        function onPinnedAppsChanged() { if (!launcherWin.isSearchMode) launcherWin.syncBrowseApps(); }
+    }
+
+    onActiveCategoryChanged: {
+        selectedIdx = 0;
+        appGrid.contentY = 0;
+        browseList.contentY = 0;
+        syncBrowseApps();
     }
 
     onIsOpenChanged: {
         if (isOpen) {
             closeHideTimer.stop();
             morphOutTimer.stop();
-            if (query !== "" || appModel.count === 0) {
+            if (query !== "") {
                 query = "";
                 searchInput.text = "";
             }
-            syncApps();
+            activeCategory = "All";
+            syncBrowseApps();
             selectedIdx = 0;
             lastMouseX = -1;
             lastMouseY = -1;
             appGrid.contentY = 0;
+            browseList.contentY = 0;
+            searchList.contentY = 0;
             const doMorph = ShellState.overlaysShareRegion(ShellState.previousOverlay, "launcher")
                 && ShellState.morphFromW > 40 && ShellState.morphFromH > 40;
             morphBehaviorsEnabled = false;
@@ -205,16 +625,20 @@ PanelWindow {
 
     Timer {
         id: syncDebounceTimer
-        interval: 45
+        interval: 35
         repeat: false
-        onTriggered: launcherWin.syncApps()
+        onTriggered: launcherWin.syncAll()
     }
 
     onQueryChanged: {
         selectedIdx = 0;
+        searchList.contentY = 0;
         syncDebounceTimer.restart();
     }
 
+    // =========================================================================
+    // Activation / Launch Helpers
+    // =========================================================================
     function launchById(appId) {
         const app = appLookup[appId];
         if (app) ShellState.recordAppLaunch(appId);
@@ -222,10 +646,54 @@ PanelWindow {
         if (app) ShellState.launchDesktopEntry(app);
     }
 
+    function activateSearchItem(idx) {
+        if (idx < 0 || idx >= searchModel.count) return;
+        const item = searchModel.get(idx);
+        if (item.kind === "app") {
+            launchById(item.itemId);
+        } else if (item.kind === "cmd") {
+            executeSystemCommand(item.itemId);
+        } else if (item.kind === "calc") {
+            Quickshell.execDetached(["sh", "-c", "printf '%s' \"$1\" | wl-copy", "sh", item.itemId]);
+            Quickshell.execDetached(["notify-send", "-a", "Expressive Shell", "-i", "accessories-calculator", "Copied result", item.itemId]);
+            ShellState.closeOverlay();
+        } else if (item.kind === "run") {
+            ShellState.closeOverlay();
+            Quickshell.execDetached(["sh", "-c", item.itemId]);
+        } else if (item.kind === "run_term") {
+            ShellState.closeOverlay();
+            Quickshell.execDetached(["sh", "-c", "for t in foot kitty alacritty ghostty wezterm konsole gnome-terminal; do command -v $t >/dev/null 2>&1 && exec $t -e sh -c \"$1; echo; read -p 'Press Enter to close...' _\"; done", "sh", item.itemId]);
+        } else if (item.kind === "bang_open") {
+            ShellState.closeOverlay();
+            Quickshell.execDetached(["xdg-open", item.itemId]);
+        } else if (item.kind === "bang_fill") {
+            searchInput.text = item.itemId;
+            searchInput.cursorPosition = searchInput.text.length;
+            searchInput.forceActiveFocus();
+        } else if (item.kind === "web") {
+            ShellState.closeOverlay();
+            Quickshell.execDetached(["xdg-open", "https://www.google.com/search?q=" + encodeURIComponent(item.itemId)]);
+        }
+    }
+
     function launchSelected() {
-        if (appModel.count === 0) return;
-        const idx = Math.max(0, Math.min(selectedIdx, appModel.count - 1));
-        launchById(appModel.get(idx).appId);
+        if (isSearchMode) {
+            activateSearchItem(selectedIdx);
+        } else {
+            if (appModel.count === 0) return;
+            const idx = Math.max(0, Math.min(selectedIdx, appModel.count - 1));
+            launchById(appModel.get(idx).appId);
+        }
+    }
+
+    function ensureSelectedVisible() {
+        if (isSearchMode) {
+            searchList.positionViewAtIndex(selectedIdx, ListView.Contain);
+        } else if (listViewMode) {
+            browseList.positionViewAtIndex(selectedIdx, ListView.Contain);
+        } else {
+            appGrid.positionViewAtIndex(selectedIdx, GridView.Contain);
+        }
     }
 
     // Click outside to close
@@ -234,14 +702,16 @@ PanelWindow {
         onClicked: ShellState.closeOverlay()
     }
 
-    // Centered floating M3E Launcher Card (Expressive proportions)
+    // =========================================================================
+    // Main Floating M3E Card
+    // =========================================================================
     Rectangle {
         id: card
         anchors.horizontalCenter: parent.horizontalCenter
         anchors.bottom: parent.bottom
         anchors.bottomMargin: ShellState.dockMode === "off" ? 18 : 12
-        width: launcherWin.morphStart ? ShellState.morphFromW : 648
-        height: launcherWin.morphStart ? ShellState.morphFromH : 510
+        width: launcherWin.morphStart ? ShellState.morphFromW : 680
+        height: launcherWin.morphStart ? ShellState.morphFromH : 540
         radius: Theme.radiusExtraLarge
         color: Theme.glassSurface
         border.width: 1
@@ -316,11 +786,13 @@ PanelWindow {
         ColumnLayout {
             id: launcherContentCol
             anchors.fill: parent
-            anchors.margins: 20
-            spacing: 16
+            anchors.margins: 18
+            spacing: 12
             transform: Translate { id: launcherContentSlide; x: 0 }
 
-            // Pill Search Bar (matches Expressive launcher header)
+            // =================================================================
+            // Search & Command Bar
+            // =================================================================
             Rectangle {
                 Layout.fillWidth: true
                 Layout.preferredHeight: 46
@@ -328,17 +800,19 @@ PanelWindow {
                 color: Theme.surfaceContainerHigh
                 border.width: searchInput.activeFocus ? 1.5 : 1
                 border.color: searchInput.activeFocus ? Theme.primary : Theme.glassBorder
-
                 Behavior on border.color { ColorAnimation { duration: Motion.fast } }
 
                 RowLayout {
                     anchors.fill: parent
                     anchors.leftMargin: 16
-                    anchors.rightMargin: 16
+                    anchors.rightMargin: 10
                     spacing: 10
 
                     Text {
-                        text: "󰍉"
+                        text: launcherWin.queryMode === "bang" ? "󱐋"
+                            : (launcherWin.queryMode === "calc" ? "󰪚"
+                            : (launcherWin.queryMode === "run" ? "󰆍"
+                            : (launcherWin.queryMode === "web" ? "󰖟" : "󰍉")))
                         color: Theme.primary
                         font.family: Theme.fontMono
                         font.pixelSize: 17
@@ -356,50 +830,83 @@ PanelWindow {
 
                         onTextChanged: launcherWin.query = text
 
-                        Keys.onEscapePressed: ShellState.closeOverlay()
+                        Keys.onEscapePressed: {
+                            if (searchInput.text.length > 0) searchInput.text = "";
+                            else ShellState.closeOverlay();
+                        }
                         Keys.onReturnPressed: launcherWin.launchSelected()
                         Keys.onEnterPressed: launcherWin.launchSelected()
+                        Keys.onTabPressed: event => {
+                            if (!launcherWin.isSearchMode) {
+                                launcherWin.listViewMode = !launcherWin.listViewMode;
+                            }
+                            event.accepted = true;
+                        }
                         Keys.onRightPressed: {
-                            if (launcherWin.selectedIdx + 1 < appModel.count) {
-                                launcherWin.selectedIdx++;
-                                appGrid.positionViewAtIndex(launcherWin.selectedIdx, GridView.Contain);
+                            if (!launcherWin.isSearchMode && !launcherWin.listViewMode) {
+                                if (launcherWin.selectedIdx + 1 < appModel.count) {
+                                    launcherWin.selectedIdx++;
+                                    launcherWin.ensureSelectedVisible();
+                                }
                             }
                         }
                         Keys.onLeftPressed: {
-                            if (launcherWin.selectedIdx > 0) {
-                                launcherWin.selectedIdx--;
-                                appGrid.positionViewAtIndex(launcherWin.selectedIdx, GridView.Contain);
+                            if (!launcherWin.isSearchMode && !launcherWin.listViewMode) {
+                                if (launcherWin.selectedIdx > 0) {
+                                    launcherWin.selectedIdx--;
+                                    launcherWin.ensureSelectedVisible();
+                                }
                             }
                         }
                         Keys.onDownPressed: {
-                            const next = Math.min(appModel.count - 1, launcherWin.selectedIdx + 6);
-                            if (next >= 0) {
-                                launcherWin.selectedIdx = next;
-                                appGrid.positionViewAtIndex(launcherWin.selectedIdx, GridView.Contain);
+                            const maxCount = launcherWin.isSearchMode ? searchModel.count : appModel.count;
+                            const step = (launcherWin.isSearchMode || launcherWin.listViewMode) ? 1 : 6;
+                            if (maxCount > 0) {
+                                launcherWin.selectedIdx = Math.min(maxCount - 1, launcherWin.selectedIdx + step);
+                                launcherWin.ensureSelectedVisible();
                             }
                         }
                         Keys.onUpPressed: {
-                            const prev = Math.max(0, launcherWin.selectedIdx - 6);
-                            launcherWin.selectedIdx = prev;
-                            appGrid.positionViewAtIndex(launcherWin.selectedIdx, GridView.Contain);
+                            const step = (launcherWin.isSearchMode || launcherWin.listViewMode) ? 1 : 6;
+                            launcherWin.selectedIdx = Math.max(0, launcherWin.selectedIdx - step);
+                            launcherWin.ensureSelectedVisible();
                         }
 
                         Text {
                             anchors.verticalCenter: parent.verticalCenter
                             visible: searchInput.text.length === 0
-                            text: "Search apps..."
+                            text: "Search apps, !bang, = math, > run, ? web..."
                             color: Theme.fgSurfaceVariant
                             font.family: Theme.fontSans
                             font.pixelSize: 14
                         }
                     }
 
+                    // Active prefix mode badge
+                    Rectangle {
+                        visible: launcherWin.isSearchMode && launcherWin.queryMode !== "search"
+                        Layout.preferredHeight: 22
+                        Layout.preferredWidth: modeBadgeTxt.implicitWidth + 14
+                        radius: 11
+                        color: Theme.primaryContainer
+
+                        Text {
+                            id: modeBadgeTxt
+                            anchors.centerIn: parent
+                            text: launcherWin.queryMode.toUpperCase()
+                            color: Theme.fgPrimaryContainer
+                            font.family: Theme.fontSans
+                            font.pixelSize: 10
+                            font.weight: Font.Bold
+                        }
+                    }
+
                     // Clear button
                     Rectangle {
                         visible: searchInput.text.length > 0
-                        Layout.preferredWidth: 24
-                        Layout.preferredHeight: 24
-                        radius: 12
+                        Layout.preferredWidth: 26
+                        Layout.preferredHeight: 26
+                        radius: 13
                         color: clrM.containsMouse ? Theme.surfaceContainerHighest : "transparent"
                         Text { anchors.centerIn: parent; text: "󰅖"; color: Theme.fgSurfaceVariant; font.family: Theme.fontMono; font.pixelSize: 13 }
                         MouseArea {
@@ -410,18 +917,108 @@ PanelWindow {
                             onClicked: searchInput.text = ""
                         }
                     }
+
+                    // Grid / List view toggle (Browse mode)
+                    Rectangle {
+                        visible: !launcherWin.isSearchMode
+                        Layout.preferredWidth: 30
+                        Layout.preferredHeight: 30
+                        radius: 15
+                        color: viewToggleM.containsMouse ? Theme.surfaceContainerHighest : "transparent"
+                        Behavior on color { ColorAnimation { duration: Motion.fast } }
+                        Text {
+                            anchors.centerIn: parent
+                            text: launcherWin.listViewMode ? "󰕰" : "󰉹"
+                            color: Theme.fgSurfaceVariant
+                            font.family: Theme.fontMono
+                            font.pixelSize: 15
+                        }
+                        MouseArea {
+                            id: viewToggleM
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: launcherWin.listViewMode = !launcherWin.listViewMode
+                        }
+                    }
                 }
             }
 
-            // 6-column Expressive App Grid with pop-in/out & reflow transitions
+            // =================================================================
+            // Category Filter Chips (Browse mode only)
+            // =================================================================
+            Flickable {
+                id: catBar
+                visible: !launcherWin.isSearchMode
+                Layout.fillWidth: true
+                Layout.preferredHeight: 30
+                contentWidth: catRow.implicitWidth
+                contentHeight: 30
+                clip: true
+                boundsBehavior: Flickable.StopAtBounds
+
+                Row {
+                    id: catRow
+                    spacing: 6
+                    height: 30
+
+                    Repeater {
+                        model: launcherWin.availableCategories
+
+                        delegate: Rectangle {
+                            id: catChip
+                            required property string modelData
+                            readonly property bool active: launcherWin.activeCategory === modelData
+
+                            height: 28
+                            width: catTxt.implicitWidth + 22
+                            radius: 14
+                            anchors.verticalCenter: parent.verticalCenter
+                            color: active
+                                ? Theme.primaryContainer
+                                : (catM.containsMouse ? Theme.surfaceContainerHighest : Theme.surfaceContainerHigh)
+                            border.width: active ? 1 : 0
+                            border.color: Theme.alpha(Theme.primary, 0.4)
+
+                            scale: catM.pressed ? 0.94 : 1.0
+                            Behavior on scale { SpringAnimation { spring: Motion.spatialSpring; damping: Motion.spatialDamping } }
+                            Behavior on color { ColorAnimation { duration: Motion.fast } }
+
+                            Text {
+                                id: catTxt
+                                anchors.centerIn: parent
+                                text: catChip.modelData
+                                color: catChip.active ? Theme.fgPrimaryContainer : Theme.fgSurfaceVariant
+                                font.family: Theme.fontSans
+                                font.pixelSize: 11
+                                font.weight: catChip.active ? Font.DemiBold : Font.Medium
+                            }
+
+                            MouseArea {
+                                id: catM
+                                anchors.fill: parent
+                                hoverEnabled: true
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: launcherWin.activeCategory = catChip.modelData
+                            }
+                        }
+                    }
+                }
+            }
+
+            // =================================================================
+            // Main Content Area (Browse Grid / Browse List / Spotlight Search)
+            // =================================================================
             Item {
                 Layout.fillWidth: true
                 Layout.fillHeight: true
 
+                // --- 1. Browse Mode: 6-column Expressive Grid ---
                 GridView {
                     id: appGrid
+                    visible: !launcherWin.isSearchMode && !launcherWin.listViewMode
                     anchors.fill: parent
-                    anchors.rightMargin: 8
+                    anchors.rightMargin: 6
                     clip: true
                     cellWidth: Math.floor(width / 6)
                     cellHeight: 88
@@ -434,14 +1031,12 @@ PanelWindow {
                             NumberAnimation { property: "scale"; from: 0.72; to: 1.0; duration: 180; easing.type: Easing.OutBack; easing.overshoot: 1.25 }
                         }
                     }
-
                     remove: Transition {
                         ParallelAnimation {
                             NumberAnimation { property: "opacity"; to: 0.0; duration: 90; easing.type: Easing.InCubic }
                             NumberAnimation { property: "scale"; to: 0.72; duration: 90; easing.type: Easing.InCubic }
                         }
                     }
-
                     move: Transition {
                         ParallelAnimation {
                             NumberAnimation { properties: "x,y"; duration: 160; easing.type: Easing.OutCubic }
@@ -449,7 +1044,6 @@ PanelWindow {
                             NumberAnimation { property: "scale"; to: 1.0; duration: 120; easing.type: Easing.OutCubic }
                         }
                     }
-
                     displaced: Transition {
                         ParallelAnimation {
                             NumberAnimation { properties: "x,y"; duration: 160; easing.type: Easing.OutCubic }
@@ -461,12 +1055,7 @@ PanelWindow {
                     ScrollBar.vertical: ScrollBar {
                         policy: ScrollBar.AsNeeded
                         width: 5
-                        contentItem: Rectangle {
-                            implicitWidth: 5
-                            radius: 3
-                            color: Theme.primary
-                            opacity: 0.75
-                        }
+                        contentItem: Rectangle { implicitWidth: 5; radius: 3; color: Theme.primary; opacity: 0.75 }
                         background: Item {}
                     }
 
@@ -489,7 +1078,7 @@ PanelWindow {
                                 ? Theme.alpha(Theme.primaryContainer, 0.85)
                                 : (cellMouse.containsMouse ? Theme.alpha(Theme.surfaceContainerHigh, 0.8) : "transparent")
 
-                            scale: cellMouse.pressed ? 0.92 : (cellMouse.containsMouse ? 1.06 : 1.0)
+                            scale: cellMouse.pressed ? 0.92 : (cellMouse.containsMouse ? 1.05 : 1.0)
                             Behavior on scale { SpringAnimation { spring: Motion.spatialSpring; damping: Motion.spatialDamping } }
                             Behavior on color { ColorAnimation { duration: Motion.fast } }
 
@@ -548,23 +1137,10 @@ PanelWindow {
                                         id: marqueeAnim
                                         running: labelClip.shouldMarquee
                                         loops: Animation.Infinite
-
                                         PauseAnimation { duration: 350 }
-                                        NumberAnimation {
-                                            target: nameText
-                                            property: "x"
-                                            to: -labelClip.overflow
-                                            duration: Math.max(800, labelClip.overflow * 28)
-                                            easing.type: Easing.InOutSine
-                                        }
+                                        NumberAnimation { target: nameText; property: "x"; to: -labelClip.overflow; duration: Math.max(800, labelClip.overflow * 28); easing.type: Easing.InOutSine }
                                         PauseAnimation { duration: 700 }
-                                        NumberAnimation {
-                                            target: nameText
-                                            property: "x"
-                                            to: 0
-                                            duration: Math.max(600, labelClip.overflow * 20)
-                                            easing.type: Easing.InOutSine
-                                        }
+                                        NumberAnimation { target: nameText; property: "x"; to: 0; duration: Math.max(600, labelClip.overflow * 20); easing.type: Easing.InOutSine }
                                         PauseAnimation { duration: 400 }
                                     }
                                 }
@@ -579,11 +1155,7 @@ PanelWindow {
                             acceptedButtons: Qt.LeftButton | Qt.RightButton
                             onPositionChanged: mouse => {
                                 const pt = mapToItem(null, mouse.x, mouse.y);
-                                if (launcherWin.lastMouseX < 0) {
-                                    launcherWin.lastMouseX = pt.x;
-                                    launcherWin.lastMouseY = pt.y;
-                                    return;
-                                }
+                                if (launcherWin.lastMouseX < 0) { launcherWin.lastMouseX = pt.x; launcherWin.lastMouseY = pt.y; return; }
                                 if (Math.abs(pt.x - launcherWin.lastMouseX) > 1.5 || Math.abs(pt.y - launcherWin.lastMouseY) > 1.5) {
                                     launcherWin.lastMouseX = pt.x;
                                     launcherWin.lastMouseY = pt.y;
@@ -602,14 +1174,334 @@ PanelWindow {
                     }
                 }
 
-                // Empty search state
+                // --- 2. Browse Mode: Compact List View ---
+                ListView {
+                    id: browseList
+                    visible: !launcherWin.isSearchMode && launcherWin.listViewMode
+                    anchors.fill: parent
+                    anchors.rightMargin: 6
+                    clip: true
+                    spacing: 4
+                    model: appModel
+                    boundsBehavior: Flickable.StopAtBounds
+
+                    ScrollBar.vertical: ScrollBar {
+                        policy: ScrollBar.AsNeeded
+                        width: 5
+                        contentItem: Rectangle { implicitWidth: 5; radius: 3; color: Theme.primary; opacity: 0.75 }
+                        background: Item {}
+                    }
+
+                    delegate: Rectangle {
+                        id: bRow
+                        required property string appId
+                        required property string appName
+                        required property string appIcon
+                        required property string appDesc
+                        required property string appCat
+                        required property int index
+                        readonly property bool isSelected: index === launcherWin.selectedIdx
+
+                        width: browseList.width - 8
+                        height: 48
+                        radius: Theme.radiusMedium
+                        color: isSelected
+                            ? Theme.alpha(Theme.primaryContainer, 0.85)
+                            : (bRowM.containsMouse ? Theme.alpha(Theme.surfaceContainerHigh, 0.8) : "transparent")
+                        Behavior on color { ColorAnimation { duration: Motion.fast } }
+
+                        RowLayout {
+                            anchors.fill: parent
+                            anchors.leftMargin: 12
+                            anchors.rightMargin: 12
+                            spacing: 12
+
+                            Image {
+                                Layout.preferredWidth: 30
+                                Layout.preferredHeight: 30
+                                sourceSize.width: 60
+                                sourceSize.height: 60
+                                smooth: true
+                                mipmap: true
+                                source: bRow.appIcon
+                                onStatusChanged: {
+                                    if (status === Image.Error && String(source) !== "image://icon/application-x-executable") {
+                                        source = "image://icon/application-x-executable";
+                                    }
+                                }
+                            }
+
+                            ColumnLayout {
+                                Layout.fillWidth: true
+                                spacing: 1
+                                Text {
+                                    Layout.fillWidth: true
+                                    elide: Text.ElideRight
+                                    text: bRow.appName
+                                    color: bRow.isSelected ? Theme.fgPrimaryContainer : Theme.fgSurface
+                                    font.family: Theme.fontSans
+                                    font.pixelSize: 13
+                                    font.weight: Font.DemiBold
+                                }
+                                Text {
+                                    Layout.fillWidth: true
+                                    visible: bRow.appDesc.length > 0
+                                    elide: Text.ElideRight
+                                    text: bRow.appDesc
+                                    color: bRow.isSelected ? Theme.alpha(Theme.fgPrimaryContainer, 0.8) : Theme.fgSurfaceVariant
+                                    font.family: Theme.fontSans
+                                    font.pixelSize: 11
+                                }
+                            }
+
+                            Rectangle {
+                                Layout.preferredHeight: 20
+                                Layout.preferredWidth: bCatTxt.implicitWidth + 12
+                                radius: 10
+                                color: Theme.alpha(Theme.surfaceContainerHighest, 0.8)
+                                Text {
+                                    id: bCatTxt
+                                    anchors.centerIn: parent
+                                    text: bRow.appCat
+                                    color: Theme.fgSurfaceVariant
+                                    font.family: Theme.fontSans
+                                    font.pixelSize: 10
+                                    font.weight: Font.Medium
+                                }
+                            }
+                        }
+
+                        MouseArea {
+                            id: bRowM
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            cursorShape: Qt.PointingHandCursor
+                            acceptedButtons: Qt.LeftButton | Qt.RightButton
+                            onEntered: launcherWin.selectedIdx = bRow.index
+                            onClicked: mouse => {
+                                if (mouse.button === Qt.RightButton) {
+                                    const pt = bRow.mapToItem(null, mouse.x, mouse.y);
+                                    ShellState.openAppMenu(bRow.appId, bRow.appName, pt.x, pt.y, false);
+                                } else {
+                                    launcherWin.launchById(bRow.appId);
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // --- 3. Search & Command Mode: Spotlight / Raycast Ranked List ---
+                ListView {
+                    id: searchList
+                    visible: launcherWin.isSearchMode
+                    anchors.fill: parent
+                    anchors.rightMargin: 6
+                    clip: true
+                    spacing: 4
+                    model: searchModel
+                    boundsBehavior: Flickable.StopAtBounds
+
+                    ScrollBar.vertical: ScrollBar {
+                        policy: ScrollBar.AsNeeded
+                        width: 5
+                        contentItem: Rectangle { implicitWidth: 5; radius: 3; color: Theme.primary; opacity: 0.75 }
+                        background: Item {}
+                    }
+
+                    delegate: Rectangle {
+                        id: sRow
+                        required property string kind
+                        required property string itemId
+                        required property string titleHtml
+                        required property string subtitle
+                        required property string badge
+                        required property string iconSource
+                        required property string iconGlyph
+                        required property int index
+                        readonly property bool isSelected: index === launcherWin.selectedIdx
+                        readonly property bool isCalc: kind === "calc"
+
+                        width: searchList.width - 8
+                        height: isCalc ? 58 : 50
+                        radius: Theme.radiusMedium
+                        color: isSelected
+                            ? Theme.alpha(Theme.primaryContainer, 0.9)
+                            : (isCalc
+                                ? Theme.alpha(Theme.surfaceContainerHigh, 0.9)
+                                : (sRowM.containsMouse ? Theme.alpha(Theme.surfaceContainerHigh, 0.75) : "transparent"))
+                        border.width: isCalc ? 1 : 0
+                        border.color: Theme.alpha(Theme.primary, 0.35)
+                        Behavior on color { ColorAnimation { duration: Motion.fast } }
+
+                        RowLayout {
+                            anchors.fill: parent
+                            anchors.leftMargin: 12
+                            anchors.rightMargin: 12
+                            spacing: 12
+
+                            // App image or glyph icon badge
+                            Item {
+                                Layout.preferredWidth: 32
+                                Layout.preferredHeight: 32
+
+                                Image {
+                                    anchors.fill: parent
+                                    visible: sRow.iconSource.length > 0
+                                    sourceSize.width: 64
+                                    sourceSize.height: 64
+                                    smooth: true
+                                    mipmap: true
+                                    source: sRow.iconSource
+                                    onStatusChanged: {
+                                        if (status === Image.Error && String(source) !== "image://icon/application-x-executable") {
+                                            source = "image://icon/application-x-executable";
+                                        }
+                                    }
+                                }
+
+                                Rectangle {
+                                    anchors.fill: parent
+                                    visible: sRow.iconSource.length === 0
+                                    radius: 10
+                                    color: sRow.isSelected ? Theme.primary : Theme.surfaceContainerHighest
+                                    Text {
+                                        anchors.centerIn: parent
+                                        text: sRow.iconGlyph
+                                        color: sRow.isSelected ? Theme.fgPrimary : Theme.primary
+                                        font.family: Theme.fontMono
+                                        font.pixelSize: 16
+                                    }
+                                }
+                            }
+
+                            ColumnLayout {
+                                Layout.fillWidth: true
+                                spacing: 1
+
+                                Text {
+                                    Layout.fillWidth: true
+                                    elide: Text.ElideRight
+                                    textFormat: Text.RichText
+                                    text: sRow.titleHtml
+                                    color: sRow.isSelected ? Theme.fgPrimaryContainer : Theme.fgSurface
+                                    font.family: Theme.fontSans
+                                    font.pixelSize: sRow.isCalc ? 16 : 13
+                                    font.weight: Font.Medium
+                                }
+
+                                Text {
+                                    Layout.fillWidth: true
+                                    visible: sRow.subtitle.length > 0
+                                    elide: Text.ElideRight
+                                    text: sRow.subtitle
+                                    color: sRow.isSelected ? Theme.alpha(Theme.fgPrimaryContainer, 0.8) : Theme.fgSurfaceVariant
+                                    font.family: Theme.fontSans
+                                    font.pixelSize: 11
+                                }
+                            }
+
+                            Rectangle {
+                                Layout.preferredHeight: 20
+                                Layout.preferredWidth: sBadgeTxt.implicitWidth + 12
+                                radius: 10
+                                color: sRow.isSelected ? Theme.alpha(Theme.primary, 0.22) : Theme.alpha(Theme.surfaceContainerHighest, 0.85)
+                                Text {
+                                    id: sBadgeTxt
+                                    anchors.centerIn: parent
+                                    text: sRow.badge
+                                    color: sRow.isSelected ? Theme.fgPrimaryContainer : Theme.fgSurfaceVariant
+                                    font.family: Theme.fontSans
+                                    font.pixelSize: 10
+                                    font.weight: Font.Bold
+                                }
+                            }
+                        }
+
+                        MouseArea {
+                            id: sRowM
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            cursorShape: Qt.PointingHandCursor
+                            acceptedButtons: Qt.LeftButton | Qt.RightButton
+                            onEntered: launcherWin.selectedIdx = sRow.index
+                            onClicked: mouse => {
+                                if (mouse.button === Qt.RightButton && sRow.kind === "app") {
+                                    const pt = sRow.mapToItem(null, mouse.x, mouse.y);
+                                    const app = launcherWin.appLookup[sRow.itemId];
+                                    ShellState.openAppMenu(sRow.itemId, app ? (app.name || sRow.itemId) : sRow.itemId, pt.x, pt.y, false);
+                                } else {
+                                    launcherWin.activateSearchItem(sRow.index);
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // Empty state
                 Text {
                     anchors.centerIn: parent
-                    visible: appModel.count === 0
-                    text: "No matching apps"
+                    visible: (!launcherWin.isSearchMode && appModel.count === 0) || (launcherWin.isSearchMode && searchModel.count === 0)
+                    text: launcherWin.isSearchMode ? "No matching results" : ("No apps in " + launcherWin.activeCategory)
                     color: Theme.fgSurfaceVariant
                     font.family: Theme.fontSans
                     font.pixelSize: 13
+                }
+            }
+
+            // =================================================================
+            // Bottom Action & Shortcut Footer
+            // =================================================================
+            Rectangle {
+                Layout.fillWidth: true
+                Layout.preferredHeight: 32
+                radius: 12
+                color: Theme.alpha(Theme.surfaceContainerHigh, 0.6)
+
+                RowLayout {
+                    anchors.fill: parent
+                    anchors.leftMargin: 12
+                    anchors.rightMargin: 8
+                    spacing: 12
+
+                    Text {
+                        text: launcherWin.isSearchMode
+                            ? "↵ Run / Open   ·   ↑↓ Navigate   ·   Esc Clear"
+                            : "↵ Launch   ·   Tab " + (launcherWin.listViewMode ? "Grid" : "List") + "   ·   Right-click Menu"
+                        color: Theme.fgSurfaceVariant
+                        font.family: Theme.fontSans
+                        font.pixelSize: 11
+                    }
+
+                    Item { Layout.fillWidth: true }
+
+                    // Quick system action buttons
+                    Row {
+                        spacing: 4
+                        Repeater {
+                            model: [
+                                { icon: "󰸉", cmd: "cmd:wallpapers" },
+                                { icon: "󰒓", cmd: "cmd:settings" },
+                                { icon: "󰌾", cmd: "cmd:lock" },
+                                { icon: "󰐥", cmd: "cmd:poweroff" }
+                            ]
+                            delegate: Rectangle {
+                                required property var modelData
+                                width: 24
+                                height: 24
+                                radius: 12
+                                color: qActM.containsMouse ? Theme.surfaceContainerHighest : "transparent"
+                                Behavior on color { ColorAnimation { duration: Motion.fast } }
+                                Text { anchors.centerIn: parent; text: modelData.icon; color: Theme.fgSurfaceVariant; font.family: Theme.fontMono; font.pixelSize: 13 }
+                                MouseArea {
+                                    id: qActM
+                                    anchors.fill: parent
+                                    hoverEnabled: true
+                                    cursorShape: Qt.PointingHandCursor
+                                    onClicked: launcherWin.executeSystemCommand(modelData.cmd)
+                                }
+                            }
+                        }
+                    }
                 }
             }
         }

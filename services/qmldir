@@ -8,3 +8,4 @@ singleton CalendarEvents 1.0 CalendarEvents.qml
 singleton SystemMonitor 1.0 SystemMonitor.qml
 singleton DesktopIcons 1.0 DesktopIcons.qml
 singleton UpdateChecker 1.0 UpdateChecker.qml
+singleton Bangs 1.0 Bangs.qml

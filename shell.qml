@@ -88,6 +88,7 @@ ShellRoot {
 
     // Instantiate background update checker (ntfy.sh SSE + startup check)
     readonly property var _updateChecker: UpdateChecker
+    readonly property var _bangs: Bangs
 
     // Native Wayland session lock (automatically spans all monitors)
     LockScreen {}
