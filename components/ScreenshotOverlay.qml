@@ -278,8 +278,20 @@ PanelWindow {
         }
     }
 
+    Timer {
+        id: delayTimer
+        repeat: false
+        onTriggered: {
+            if (shotWin.isOpen) {
+                if (freezeProc.running) freezeProc.running = false;
+                freezeProc.running = true;
+            }
+        }
+    }
+
     onIsOpenChanged: {
         if (isOpen) {
+            delayTimer.stop();
             toolScrim.animEnabled = false;
             hasSelection = false;
             selX = 0; selY = 0; selW = 0; selH = 0;
@@ -294,11 +306,17 @@ PanelWindow {
             dragLayer.shiftHeld = false;
             dragLayer.ctrlHeld = false;
             rootItem.opacity = 0.0;
-            if (freezeProc.running) freezeProc.running = false;
-            freezeProc.running = true;
+            if (ShellState.screenshotDelay > 0) {
+                delayTimer.interval = ShellState.screenshotDelay * 1000;
+                delayTimer.restart();
+            } else {
+                if (freezeProc.running) freezeProc.running = false;
+                freezeProc.running = true;
+            }
         } else {
+            delayTimer.stop();
             if (freezeProc.running) freezeProc.running = false;
-            fadeOut.restart();
+            if (windowVisible) fadeOut.restart();
         }
     }
 

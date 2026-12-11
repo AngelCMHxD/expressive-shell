@@ -67,6 +67,7 @@ Singleton {
     property bool screenshotCtrlSquare: false
     property bool screenshotShiftMove: true
     property bool screenshotWindowSnap: true
+    property real screenshotDelay: 0
     property string wallpapersDir: "~/Pictures/Wallpapers"
     property string userAvatarPath: "~/.face"
 
@@ -669,6 +670,7 @@ Singleton {
                     if (typeof data.screenshotCtrlSquare === "boolean") root.screenshotCtrlSquare = data.screenshotCtrlSquare;
                     if (typeof data.screenshotShiftMove === "boolean") root.screenshotShiftMove = data.screenshotShiftMove;
                     if (typeof data.screenshotWindowSnap === "boolean") root.screenshotWindowSnap = data.screenshotWindowSnap;
+                    if (typeof data.screenshotDelay === "number" && data.screenshotDelay >= 0) root.screenshotDelay = Math.round(data.screenshotDelay * 100) / 100;
                     if (typeof data.wallpapersDir === "string" && data.wallpapersDir.trim().length > 0) {
                         root.wallpapersDir = data.wallpapersDir.trim();
                     }
@@ -791,6 +793,7 @@ Singleton {
             screenshotCtrlSquare: root.screenshotCtrlSquare,
             screenshotShiftMove: root.screenshotShiftMove,
             screenshotWindowSnap: root.screenshotWindowSnap,
+            screenshotDelay: root.screenshotDelay,
             wallpapersDir: root.wallpapersDir,
             userAvatarPath: root.userAvatarPath,
             pinnedApps: root.pinnedApps,

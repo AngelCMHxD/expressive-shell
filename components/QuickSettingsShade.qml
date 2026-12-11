@@ -5752,6 +5752,85 @@ PanelWindow {
                     }
                 }
 
+                // Screenshot delay slider (0s default, editable for any number of seconds)
+                Rectangle {
+                    Layout.fillWidth: true
+                    Layout.preferredHeight: 72
+                    radius: 16
+                    color: Theme.surfaceContainerHigh
+                    ColumnLayout {
+                        anchors.fill: parent
+                        anchors.leftMargin: 12
+                        anchors.rightMargin: 12
+                        anchors.topMargin: 8
+                        anchors.bottomMargin: 8
+                        spacing: 6
+
+                        RowLayout {
+                            Layout.fillWidth: true
+                            spacing: 8
+                            Text { text: "󰔛"; color: Theme.fgSurfaceVariant; font.family: Theme.fontMono; font.pixelSize: 15 }
+                            Text {
+                                Layout.fillWidth: true
+                                text: "Screenshot delay"
+                                color: Theme.fgSurface
+                                font.family: Theme.fontSans
+                                font.pixelSize: 12
+                                font.weight: Font.Medium
+                            }
+                            Rectangle {
+                                Layout.preferredWidth: 52
+                                Layout.preferredHeight: 24
+                                radius: 12
+                                color: Theme.surfaceContainerHighest
+                                border.width: delayInput.activeFocus ? 1.5 : 0
+                                border.color: Theme.primary
+                                Row {
+                                    anchors.centerIn: parent
+                                    spacing: 1
+                                    TextInput {
+                                        id: delayInput
+                                        width: Math.max(14, contentWidth + 2)
+                                        text: String(ShellState.screenshotDelay)
+                                        color: Theme.fgSurface
+                                        font.family: Theme.fontMono
+                                        font.pixelSize: 11
+                                        font.weight: Font.DemiBold
+                                        horizontalAlignment: Text.AlignRight
+                                        validator: DoubleValidator { bottom: 0; top: 9999; decimals: 2; notation: DoubleValidator.StandardNotation }
+                                        selectByMouse: true
+                                        onEditingFinished: {
+                                            const n = parseFloat(text.replace(",", "."));
+                                            ShellState.screenshotDelay = isNaN(n) ? 0 : Math.max(0, Math.round(n * 100) / 100);
+                                            text = String(ShellState.screenshotDelay);
+                                        }
+                                        Keys.onReturnPressed: focus = false
+                                        Keys.onEscapePressed: {
+                                            text = String(ShellState.screenshotDelay);
+                                            focus = false;
+                                        }
+                                    }
+                                    Text {
+                                        text: "s"
+                                        color: Theme.fgSurfaceVariant
+                                        font.family: Theme.fontMono
+                                        font.pixelSize: 11
+                                    }
+                                }
+                            }
+                        }
+
+                        A17Slider {
+                            Layout.fillWidth: true
+                            Layout.preferredHeight: 24
+                            value: Math.min(1.0, ShellState.screenshotDelay / 10.0)
+                            onValueEdited: v => {
+                                ShellState.screenshotDelay = Math.round(v * 100) / 10;
+                            }
+                        }
+                    }
+                }
+
                 // Screenshots folder
                 ColumnLayout {
                     Layout.fillWidth: true
