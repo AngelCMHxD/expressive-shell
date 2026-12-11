@@ -1829,16 +1829,35 @@ PanelWindow {
                     anchors.rightMargin: 8
                     spacing: 12
 
-                    Text {
-                        text: launcherWin.isSearchMode
-                            ? "↵ Run / Open   ·   ↑↓ Navigate   ·   Esc Clear"
-                            : "↵ Launch   ·   Tab " + (launcherWin.listViewMode ? "Grid" : "List") + "   ·   Right-click Menu"
-                        color: Theme.fgSurfaceVariant
-                        font.family: Theme.fontSans
-                        font.pixelSize: 11
-                    }
+                    Item {
+                        Layout.fillWidth: true
+                        Layout.preferredHeight: 16
+                        clip: true
 
-                    Item { Layout.fillWidth: true }
+                        Text {
+                            anchors.verticalCenter: parent.verticalCenter
+                            anchors.verticalCenterOffset: launcherWin.isSearchMode ? 0 : 6
+                            opacity: launcherWin.isSearchMode ? 1.0 : 0.0
+                            text: "↵ Run / Open   ·   ↑↓ Navigate   ·   Esc Clear"
+                            color: Theme.fgSurfaceVariant
+                            font.family: Theme.fontSans
+                            font.pixelSize: 11
+                            Behavior on opacity { NumberAnimation { duration: 150; easing.type: Easing.OutCubic } }
+                            Behavior on anchors.verticalCenterOffset { NumberAnimation { duration: 160; easing.type: Easing.OutCubic } }
+                        }
+
+                        Text {
+                            anchors.verticalCenter: parent.verticalCenter
+                            anchors.verticalCenterOffset: launcherWin.isSearchMode ? -6 : 0
+                            opacity: launcherWin.isSearchMode ? 0.0 : 1.0
+                            text: "↵ Launch   ·   Tab " + (launcherWin.listViewMode ? "Grid" : "List") + "   ·   Right-click Menu"
+                            color: Theme.fgSurfaceVariant
+                            font.family: Theme.fontSans
+                            font.pixelSize: 11
+                            Behavior on opacity { NumberAnimation { duration: 150; easing.type: Easing.OutCubic } }
+                            Behavior on anchors.verticalCenterOffset { NumberAnimation { duration: 160; easing.type: Easing.OutCubic } }
+                        }
+                    }
 
                     // Quick system action buttons
                     Row {
