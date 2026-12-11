@@ -928,7 +928,7 @@ PanelWindow {
                 // Drawing tools
                 Repeater {
                     model: [
-                        { id: "select",      icon: "󰆾" },
+                        { id: "select",      icon: "󰩭" },
                         { id: "pen",         icon: "󰏫" },
                         { id: "highlighter", icon: "󰸱" },
                         { id: "line",        icon: "󰕞" },
