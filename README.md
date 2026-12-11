@@ -12,6 +12,7 @@ A Material 3 Expressive (Android 17 Desktop / Googlebook OS inspired) Wayland de
 - Dock: Can be fixed, pop-up or disabled (auto-hides on fullscreen). Has pinned and running apps. You can right-click on the launcher or bar to pin or unpin an app
 - Launcher: App grid with search, keyboard navigation, and optional sorting by most opened apps
 - Control Center (Quick Settings): Well, it's quick settings, no need to explain much. It follows the design principle of Android 17, plus a System Monitor page (CPU, GPU, RAM, network graphs & system info)
+- Night Light: Scheduled color temperature control in Quick Settings with custom time/intensity stops. Optional (prefers `wl-gammarelay-rs` for flicker-free live updates, with `gammastep` / `wlsunset` / `hyprsunset` fallback)
 - Desktop Widgets: Customizable widgets on the wallpaper layer (Clock & Actions, Digital/Analog clocks, System Monitor, Media / Media Card, Calendar, Agenda, Notifications Feed, Battery & Power, Quick Toggles, Storage & RAM, Audio). Right-click any widget (or use the settings button) to open the grid-snapping edit mode
 - Notifications: Has a `org.freedesktop.Notifications` server with per-app grouping, image previews, action rows, and collapsible notifs
 - Screenshot & Annotation Tool: Frozen fullscreen region picker with pen, highlighter, line, arrows, rectangle, circle, text, numbered markers, eraser, color picker, eyedropper, undo/redo, and automatic clipboard copy + save. Optional.
@@ -39,10 +40,11 @@ sudo pacman -S quickshell matugen python python-pillow python-numpy pipewire wir
 | Animated wallpapers | `awww` |
 | Power profiles tile | `power-profiles-daemon` |
 | Fingerprint support | `fprintd` |
+| Night Light | `wl-gammarelay-rs` (recommended, AUR) or `gammastep` / `wlsunset` / `hyprsunset` |
 
 ```bash
 # Install all optional packages at once (Arch / CachyOS)
-sudo pacman -S grim wl-clipboard cliphist swayidle gnome-online-accounts gnome-online-accounts-gtk power-profiles-daemon fprintd
+sudo pacman -S grim wl-clipboard cliphist swayidle gnome-online-accounts gnome-online-accounts-gtk power-profiles-daemon fprintd gammastep
 ```
 
 ---
