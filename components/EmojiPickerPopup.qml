@@ -35,7 +35,7 @@ PanelWindow {
 
     Timer {
         id: typeSendTimer
-        interval: 20
+        interval: 5
         repeat: false
         onTriggered: {
             Quickshell.execDetached(["wtype", "-M", "ctrl", "-k", "v", "-m", "ctrl"]);
@@ -45,7 +45,7 @@ PanelWindow {
 
     Timer {
         id: focusRestoreTimer
-        interval: 35
+        interval: 15
         repeat: false
         onTriggered: {
             emojiWin.yieldingFocus = false;
@@ -207,6 +207,14 @@ PanelWindow {
     function pickEmoji(ch) {
         if (!ch || yieldingFocus) return;
         ShellState.recordRecentEmoji(ch);
+        const list = filteredEmojis;
+        for (let i = 0; i < list.length; i++) {
+            if (list[i].ch === ch) {
+                selectedIdx = i;
+                emojiGrid.positionViewAtIndex(i, GridView.Contain);
+                break;
+            }
+        }
         if (hasWtype) {
             // Prepare clipboard & schedule restore in background BEFORE yielding focus
             Quickshell.execDetached([
