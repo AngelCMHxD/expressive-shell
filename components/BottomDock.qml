@@ -172,7 +172,7 @@ PanelWindow {
     readonly property var previewWindows: previewWindowVisible ? appWindows(previewAppId) : []
 
     onPreviewOpenChanged: {
-        if (previewOpen && ShellState.dockWindowPreviews) {
+        if (previewOpen && ShellState.dockTooltipMode === "window") {
             previewHideTimer.stop();
             if (!previewWindowVisible) {
                 previewSlideEnabled = false;
@@ -212,14 +212,14 @@ PanelWindow {
 
     function schedulePreview(appId, item) {
         const pt = item.mapToItem(null, item.width / 2, 0);
-        if ((ShellState.dockAppTooltips || ShellState.dockWindowTooltips) && (!ShellState.dockWindowPreviews || !isAppRunning(appId))) {
+        if (ShellState.dockTooltipMode === "name") {
             tooltipAppName = appDisplayName(appId);
             tooltipAnchorX = pt.x;
             tooltipVisible = true;
         } else {
             tooltipVisible = false;
         }
-        if (!ShellState.dockWindowPreviews || !isAppRunning(appId)) {
+        if (ShellState.dockTooltipMode !== "window" || !isAppRunning(appId)) {
             previewIconHovered = false;
             if (previewOpen) previewCloseTimer.restart();
             return;
@@ -238,7 +238,7 @@ PanelWindow {
     }
 
     function togglePreviewFor(appId, item) {
-        if (!ShellState.dockWindowPreviews) return;
+        if (ShellState.dockTooltipMode !== "window") return;
         if (previewOpen && previewAppId === appId) {
             closePreviewNow();
             return;
@@ -279,7 +279,7 @@ PanelWindow {
         id: previewOpenTimer
         interval: 200
         onTriggered: {
-            if (ShellState.dockWindowPreviews && dock.previewIconHovered && dock.isAppRunning(dock.pendingPreviewAppId)) {
+            if (ShellState.dockTooltipMode === "window" && dock.previewIconHovered && dock.isAppRunning(dock.pendingPreviewAppId)) {
                 dock.previewAppId = dock.pendingPreviewAppId;
                 dock.previewAnchorX = dock.pendingPreviewX;
                 dock.previewOpen = true;
@@ -742,7 +742,7 @@ PanelWindow {
     // =========================================================================
     PopupWindow {
         id: nameTooltipPopup
-        visible: (ShellState.dockAppTooltips || ShellState.dockWindowTooltips) && dock.tooltipVisible && dock.tooltipAppName.length > 0 && dock.revealed
+        visible: ShellState.dockTooltipMode === "name" && dock.tooltipVisible && dock.tooltipAppName.length > 0 && dock.revealed
         color: "transparent"
 
         anchor.window: dock
@@ -778,7 +778,7 @@ PanelWindow {
     // =========================================================================
     PopupWindow {
         id: previewPopup
-        visible: ShellState.dockWindowPreviews && dock.previewWindowVisible && dock.previewWindows.length > 0 && dock.revealed
+        visible: ShellState.dockTooltipMode === "window" && dock.previewWindowVisible && dock.previewWindows.length > 0 && dock.revealed
         color: "transparent"
 
         readonly property real cardAreaW: Math.min(dock.width - 24, previewRow.implicitWidth + 20)

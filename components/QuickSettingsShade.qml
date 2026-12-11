@@ -3748,129 +3748,39 @@ PanelWindow {
                     }
                 }
 
-                // Taskbar window previews toggle
+                // Taskbar tooltips mode (None / Name / Window)
                 Rectangle {
                     visible: qsWin.displayedSettingsTab === "look"
                     Layout.fillWidth: true
-                    Layout.preferredHeight: 42
+                    Layout.preferredHeight: 44
                     radius: 21
                     color: Theme.surfaceContainerHigh
+                    z: 30
 
                     RowLayout {
                         anchors.fill: parent
                         anchors.leftMargin: 14
-                        anchors.rightMargin: 12
+                        anchors.rightMargin: 10
+                        spacing: 8
+
                         Text {
                             Layout.fillWidth: true
-                            text: "Taskbar window previews"
+                            text: "Taskbar tooltips"
                             color: Theme.fgSurface
                             font.family: Theme.fontSans
                             font.pixelSize: 12
                             font.weight: Font.Medium
                         }
-                        Rectangle {
-                            Layout.preferredWidth: 44
-                            Layout.preferredHeight: 24
-                            radius: 12
-                            color: ShellState.dockWindowPreviews ? Theme.primary : Theme.surfaceContainerHighest
-                            Behavior on color { ColorAnimation { duration: Motion.fast } }
-                            Rectangle {
-                                anchors.verticalCenter: parent.verticalCenter
-                                x: ShellState.dockWindowPreviews ? (parent.width - width - 3) : 3
-                                width: 18; height: 18; radius: 9
-                                color: ShellState.dockWindowPreviews ? Theme.fgPrimary : Theme.fgSurfaceVariant
-                                Behavior on x { SpringAnimation { spring: Motion.morphSpring; damping: Motion.morphDamping } }
-                            }
-                        }
-                    }
-                    MouseArea {
-                        anchors.fill: parent
-                        cursorShape: Qt.PointingHandCursor
-                        onClicked: ShellState.dockWindowPreviews = !ShellState.dockWindowPreviews
-                    }
-                }
 
-                // Taskbar window name tooltips toggle
-                Rectangle {
-                    visible: qsWin.displayedSettingsTab === "look"
-                    Layout.fillWidth: true
-                    Layout.preferredHeight: 42
-                    radius: 21
-                    color: Theme.surfaceContainerHigh
-
-                    RowLayout {
-                        anchors.fill: parent
-                        anchors.leftMargin: 14
-                        anchors.rightMargin: 12
-                        Text {
-                            Layout.fillWidth: true
-                            text: "Taskbar window tooltips"
-                            color: Theme.fgSurface
-                            font.family: Theme.fontSans
-                            font.pixelSize: 12
-                            font.weight: Font.Medium
+                        A17Dropdown {
+                            currentValue: ShellState.dockTooltipMode
+                            options: [
+                                { val: "none", label: "None" },
+                                { val: "name", label: "Name" },
+                                { val: "window", label: "Window" }
+                            ]
+                            onPicked: v => ShellState.dockTooltipMode = v
                         }
-                        Rectangle {
-                            Layout.preferredWidth: 44
-                            Layout.preferredHeight: 24
-                            radius: 12
-                            color: ShellState.dockWindowTooltips ? Theme.primary : Theme.surfaceContainerHighest
-                            Behavior on color { ColorAnimation { duration: Motion.fast } }
-                            Rectangle {
-                                anchors.verticalCenter: parent.verticalCenter
-                                x: ShellState.dockWindowTooltips ? (parent.width - width - 3) : 3
-                                width: 18; height: 18; radius: 9
-                                color: ShellState.dockWindowTooltips ? Theme.fgPrimary : Theme.fgSurfaceVariant
-                                Behavior on x { SpringAnimation { spring: Motion.morphSpring; damping: Motion.morphDamping } }
-                            }
-                        }
-                    }
-                    MouseArea {
-                        anchors.fill: parent
-                        cursorShape: Qt.PointingHandCursor
-                        onClicked: ShellState.dockWindowTooltips = !ShellState.dockWindowTooltips
-                    }
-                }
-
-                // Taskbar app name tooltips toggle
-                Rectangle {
-                    visible: qsWin.displayedSettingsTab === "look"
-                    Layout.fillWidth: true
-                    Layout.preferredHeight: 42
-                    radius: 21
-                    color: Theme.surfaceContainerHigh
-
-                    RowLayout {
-                        anchors.fill: parent
-                        anchors.leftMargin: 14
-                        anchors.rightMargin: 12
-                        Text {
-                            Layout.fillWidth: true
-                            text: "Taskbar app name tooltips"
-                            color: Theme.fgSurface
-                            font.family: Theme.fontSans
-                            font.pixelSize: 12
-                            font.weight: Font.Medium
-                        }
-                        Rectangle {
-                            Layout.preferredWidth: 44
-                            Layout.preferredHeight: 24
-                            radius: 12
-                            color: ShellState.dockAppTooltips ? Theme.primary : Theme.surfaceContainerHighest
-                            Behavior on color { ColorAnimation { duration: Motion.fast } }
-                            Rectangle {
-                                anchors.verticalCenter: parent.verticalCenter
-                                x: ShellState.dockAppTooltips ? (parent.width - width - 3) : 3
-                                width: 18; height: 18; radius: 9
-                                color: ShellState.dockAppTooltips ? Theme.fgPrimary : Theme.fgSurfaceVariant
-                                Behavior on x { SpringAnimation { spring: Motion.morphSpring; damping: Motion.morphDamping } }
-                            }
-                        }
-                    }
-                    MouseArea {
-                        anchors.fill: parent
-                        cursorShape: Qt.PointingHandCursor
-                        onClicked: ShellState.dockAppTooltips = !ShellState.dockAppTooltips
                     }
                 }
 
