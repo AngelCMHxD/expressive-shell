@@ -126,35 +126,20 @@ PanelWindow {
         "🗿": "moyai moai"
     })
 
-    Process {
-        id: emojiLoadProc
-        command: [
-            "python3", "-c",
-            "import json, unicodedata\n" +
-            "ranges = [(0x1F600,0x1F64F),(0x1F300,0x1F5FF),(0x1F680,0x1F6FF),(0x1F900,0x1F9FF),(0x1FA70,0x1FAFF),(0x2600,0x26FF),(0x2700,0x27BF)]\n" +
-            "out = []\n" +
-            "for a, b in ranges:\n" +
-            "    for cp in range(a, b + 1):\n" +
-            "        ch = chr(cp)\n" +
-            "        name = unicodedata.name(ch, '')\n" +
-            "        if name and unicodedata.category(ch) == 'So':\n" +
-            "            out.append({'ch': ch, 'kw': name.lower()})\n" +
-            "print(json.dumps(out, ensure_ascii=False))"
-        ]
-        running: true
-        stdout: SplitParser {
-            onRead: line => {
-                try {
-                    const arr = JSON.parse(line);
-                    if (Array.isArray(arr) && arr.length > 0) {
-                        for (let i = 0; i < arr.length; i++) {
-                            const alias = emojiWin.emojiAliases[arr[i].ch];
-                            if (alias) arr[i].kw = alias + " " + arr[i].kw;
-                        }
-                        emojiWin.allEmojis = arr;
+    FileView {
+        id: emojiDataFile
+        path: Qt.resolvedUrl("../data/emojis.json").toString().replace("file://", "")
+        onLoaded: {
+            try {
+                const arr = JSON.parse(text());
+                if (Array.isArray(arr) && arr.length > 0) {
+                    for (let i = 0; i < arr.length; i++) {
+                        const alias = emojiWin.emojiAliases[arr[i].ch];
+                        if (alias) arr[i].kw = alias + " " + arr[i].kw;
                     }
-                } catch (e) {}
-            }
+                    emojiWin.allEmojis = arr;
+                }
+            } catch (e) {}
         }
     }
 
