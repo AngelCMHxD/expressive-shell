@@ -212,7 +212,7 @@ PanelWindow {
 
     function schedulePreview(appId, item) {
         const pt = item.mapToItem(null, item.width / 2, 0);
-        if (ShellState.dockWindowTooltips && (!ShellState.dockWindowPreviews || !isAppRunning(appId))) {
+        if ((ShellState.dockAppTooltips || ShellState.dockWindowTooltips) && (!ShellState.dockWindowPreviews || !isAppRunning(appId))) {
             tooltipAppName = appDisplayName(appId);
             tooltipAnchorX = pt.x;
             tooltipVisible = true;
@@ -742,12 +742,12 @@ PanelWindow {
     // =========================================================================
     PopupWindow {
         id: nameTooltipPopup
-        visible: ShellState.dockWindowTooltips && dock.tooltipVisible && dock.tooltipAppName.length > 0 && dock.revealed
+        visible: (ShellState.dockAppTooltips || ShellState.dockWindowTooltips) && dock.tooltipVisible && dock.tooltipAppName.length > 0 && dock.revealed
         color: "transparent"
 
         anchor.window: dock
         anchor.rect.x: Math.max(10, Math.min(dock.width - implicitWidth - 10, Math.round(dock.tooltipAnchorX - implicitWidth / 2)))
-        anchor.rect.y: -implicitHeight - (dock.isPopupMode ? 4 : 8)
+        anchor.rect.y: -implicitHeight + (dock.isPopupMode ? 4 : 0)
         anchor.rect.width: 1
         anchor.rect.height: 1
 

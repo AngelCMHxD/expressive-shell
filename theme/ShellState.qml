@@ -20,6 +20,7 @@ Singleton {
     property string dockMode: "always"            // "always" | "popup" | "off"
     property bool dockWindowPreviews: true
     property bool dockWindowTooltips: false
+    property bool dockAppTooltips: false
     property bool nightLightEnabled: false
     property var nightLightSchedule: [
         { time: "00:00", intensity: 100 },
@@ -614,6 +615,7 @@ Singleton {
                     }
                     if (typeof data.dockWindowPreviews === "boolean") root.dockWindowPreviews = data.dockWindowPreviews;
                     if (typeof data.dockWindowTooltips === "boolean") root.dockWindowTooltips = data.dockWindowTooltips;
+                    if (typeof data.dockAppTooltips === "boolean") root.dockAppTooltips = data.dockAppTooltips;
                     let nlChanged = false;
                     if (typeof data.nightLightEnabled === "boolean" && data.nightLightEnabled !== root.nightLightEnabled) {
                         root.nightLightEnabled = data.nightLightEnabled;
@@ -764,6 +766,7 @@ Singleton {
             dockMode: root.dockMode,
             dockWindowPreviews: root.dockWindowPreviews,
             dockWindowTooltips: root.dockWindowTooltips,
+            dockAppTooltips: root.dockAppTooltips,
             nightLightEnabled: root.nightLightEnabled,
             nightLightSchedule: root.nightLightSchedule,
             desktopWidgetsVisible: root.desktopWidgetsVisible,
@@ -849,6 +852,7 @@ Singleton {
     onDockModeChanged: scheduleSave()
     onDockWindowPreviewsChanged: scheduleSave()
     onDockWindowTooltipsChanged: scheduleSave()
+    onDockAppTooltipsChanged: scheduleSave()
     onNightLightEnabledChanged: {
         if (nightLightEnabled && !nightLightBackend) {
             nightLightDetectProc.running = true;
