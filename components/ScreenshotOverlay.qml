@@ -31,6 +31,11 @@ PanelWindow {
     property real snapGuidePad: 0
     property bool bottomBarNear: false
 
+    // One-shot toolbar retake delay state
+    property bool delayPopupOpen: false
+    property real retakeDelay: 0
+    property real activeDelayOverride: -1
+
     NumberAnimation {
         id: snapGuideAnim
         target: shotWin
@@ -289,9 +294,26 @@ PanelWindow {
         }
     }
 
+    Timer {
+        id: retakeTimer
+        interval: 20
+        repeat: false
+        onTriggered: ShellState.screenshotOpen = true
+    }
+
+    function retakeWithDelay(secs) {
+        delayPopupOpen = false;
+        activeDelayOverride = Math.max(0, secs);
+        ShellState.screenshotOpen = false;
+        retakeTimer.restart();
+    }
+
     onIsOpenChanged: {
         if (isOpen) {
             delayTimer.stop();
+            delayPopupOpen = false;
+            const d = activeDelayOverride >= 0 ? activeDelayOverride : ShellState.screenshotDelay;
+            activeDelayOverride = -1;
             toolScrim.animEnabled = false;
             hasSelection = false;
             selX = 0; selY = 0; selW = 0; selH = 0;
@@ -306,8 +328,8 @@ PanelWindow {
             dragLayer.shiftHeld = false;
             dragLayer.ctrlHeld = false;
             rootItem.opacity = 0.0;
-            if (ShellState.screenshotDelay > 0) {
-                delayTimer.interval = ShellState.screenshotDelay * 1000;
+            if (d > 0) {
+                delayTimer.interval = Math.round(d * 1000);
                 delayTimer.restart();
             } else {
                 if (freezeProc.running) freezeProc.running = false;
@@ -315,6 +337,7 @@ PanelWindow {
             }
         } else {
             delayTimer.stop();
+            delayPopupOpen = false;
             if (freezeProc.running) freezeProc.running = false;
             if (windowVisible) fadeOut.restart();
         }
@@ -1258,8 +1281,147 @@ PanelWindow {
             }
         }
 
+        // One-shot Delay Retake Popup (above bottom toolbar)
+        Rectangle {
+            visible: shotWin.delayPopupOpen
+            anchors.bottom: bottomToolbar.top
+            anchors.horizontalCenter: bottomToolbar.horizontalCenter
+            anchors.bottomMargin: 10
+            width: 260
+            height: delayPopCol.implicitHeight + 20
+            radius: 20
+            color: Theme.glassSurfaceHigh
+            border.width: 1
+            border.color: Theme.glassBorder
+
+            MouseArea { anchors.fill: parent }
+
+            ColumnLayout {
+                id: delayPopCol
+                anchors.fill: parent
+                anchors.margins: 12
+                spacing: 10
+
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: 8
+                    Text { text: "󰔛"; color: Theme.fgSurfaceVariant; font.family: Theme.fontMono; font.pixelSize: 15 }
+                    Text {
+                        Layout.fillWidth: true
+                        text: "Delay"
+                        color: Theme.fgSurface
+                        font.family: Theme.fontSans
+                        font.pixelSize: 12
+                        font.weight: Font.Medium
+                    }
+                    Rectangle {
+                        Layout.preferredWidth: 56
+                        Layout.preferredHeight: 24
+                        radius: 12
+                        color: Theme.surfaceContainerHighest
+                        border.width: retakeDelayInput.activeFocus ? 1.5 : 0
+                        border.color: Theme.primary
+                        Row {
+                            anchors.centerIn: parent
+                            spacing: 1
+                            TextInput {
+                                id: retakeDelayInput
+                                width: Math.max(14, contentWidth + 2)
+                                text: String(shotWin.retakeDelay)
+                                color: Theme.fgSurface
+                                font.family: Theme.fontMono
+                                font.pixelSize: 11
+                                font.weight: Font.DemiBold
+                                horizontalAlignment: Text.AlignRight
+                                validator: DoubleValidator { bottom: 0; top: 9999; decimals: 2; notation: DoubleValidator.StandardNotation }
+                                selectByMouse: true
+                                onEditingFinished: {
+                                    const n = parseFloat(text.replace(",", "."));
+                                    shotWin.retakeDelay = isNaN(n) ? 0 : Math.max(0, Math.round(n * 100) / 100);
+                                    text = String(shotWin.retakeDelay);
+                                }
+                                Keys.onReturnPressed: focus = false
+                                Keys.onEscapePressed: {
+                                    text = String(shotWin.retakeDelay);
+                                    focus = false;
+                                }
+                            }
+                            Text {
+                                text: "s"
+                                color: Theme.fgSurfaceVariant
+                                font.family: Theme.fontMono
+                                font.pixelSize: 11
+                            }
+                        }
+                    }
+                }
+
+                // Slider (0 - 10s, 0.1s steps)
+                Item {
+                    Layout.fillWidth: true
+                    Layout.preferredHeight: 24
+                    readonly property real ratio: Math.max(0, Math.min(1, shotWin.retakeDelay / 10.0))
+
+                    Rectangle {
+                        anchors.verticalCenter: parent.verticalCenter
+                        width: parent.width
+                        height: 6
+                        radius: 3
+                        color: Theme.surfaceContainerHighest
+                        Rectangle {
+                            width: parent.width * parent.parent.ratio
+                            height: parent.height
+                            radius: 3
+                            color: Theme.primary
+                        }
+                    }
+
+                    Rectangle {
+                        anchors.verticalCenter: parent.verticalCenter
+                        x: Math.max(0, Math.min(parent.width - width, parent.width * parent.ratio - width / 2))
+                        width: 4
+                        height: 20
+                        radius: 2
+                        color: Theme.primary
+                    }
+
+                    MouseArea {
+                        anchors.fill: parent
+                        cursorShape: Qt.PointingHandCursor
+                        function updateFromMouse(mx) {
+                            const r = Math.max(0, Math.min(1, mx / Math.max(1, width)));
+                            shotWin.retakeDelay = Math.round(r * 100) / 10;
+                        }
+                        onPressed: mouse => updateFromMouse(mouse.x)
+                        onPositionChanged: mouse => { if (pressed) updateFromMouse(mouse.x); }
+                    }
+                }
+
+                Rectangle {
+                    Layout.fillWidth: true
+                    Layout.preferredHeight: 34
+                    radius: 17
+                    color: retakeBtnM.containsMouse ? Qt.lighter(Theme.primary, 1.1) : Theme.primary
+                    Row {
+                        anchors.centerIn: parent
+                        spacing: 6
+                        Text { text: "󰑐"; color: Theme.fgPrimary; font.family: Theme.fontMono; font.pixelSize: 14 }
+                        Text { text: "Retake"; color: Theme.fgPrimary; font.family: Theme.fontSans; font.pixelSize: 12; font.weight: Font.DemiBold }
+                    }
+                    MouseArea {
+                        id: retakeBtnM
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: shotWin.retakeWithDelay(shotWin.retakeDelay)
+                    }
+                }
+            }
+        }
+
         // Floating Expressive Shell / M3E Bottom Action Toolbar
         Rectangle {
+            id: bottomToolbar
             anchors.bottom: parent.bottom
             anchors.horizontalCenter: parent.horizontalCenter
             anchors.bottomMargin: 28
@@ -1282,6 +1444,28 @@ PanelWindow {
                 id: barRow
                 anchors.centerIn: parent
                 spacing: 8
+
+                // Delay retake button
+                Rectangle {
+                    Layout.preferredHeight: 36
+                    Layout.preferredWidth: 36
+                    radius: 18
+                    color: shotWin.delayPopupOpen ? Theme.primaryContainer : (delayBtnM.containsMouse ? Theme.surfaceContainerHighest : Theme.surfaceContainerHigh)
+                    Text {
+                        anchors.centerIn: parent
+                        text: "󰔛"
+                        color: shotWin.delayPopupOpen ? Theme.fgPrimaryContainer : Theme.fgSurface
+                        font.family: Theme.fontMono
+                        font.pixelSize: 16
+                    }
+                    MouseArea {
+                        id: delayBtnM
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: shotWin.delayPopupOpen = !shotWin.delayPopupOpen
+                    }
+                }
 
                 // Full screen button
                 Rectangle {
