@@ -13,7 +13,16 @@ PanelWindow {
     required property var modelData
     screen: modelData
 
-    readonly property bool isOpen: ShellState.activeOverlay === "emoji" && Umbriel.isOverlayOutput(modelData)
+    readonly property string focusedWindowOutput: {
+        const wins = Umbriel.windows || [];
+        for (let i = 0; i < wins.length; i++) {
+            if (wins[i] && (wins[i].focused || wins[i].active) && wins[i].output) {
+                return wins[i].output;
+            }
+        }
+        return "";
+    }
+    readonly property bool isOpen: ShellState.activeOverlay === "emoji" && (focusedWindowOutput ? (modelData && modelData.name === focusedWindowOutput) : Umbriel.isOverlayOutput(modelData))
     property bool windowVisible: false
     property string query: ""
     property int selectedIdx: 0
