@@ -1214,6 +1214,27 @@ PanelWindow {
                         background: Item {}
                     }
 
+                    // Standalone gliding selection highlight
+                    Rectangle {
+                        id: gridHighlight
+                        z: -1
+                        readonly property bool active: appGrid.shown && appModel.count > 0 && launcherWin.selectedIdx >= 0 && launcherWin.selectedIdx < appModel.count
+                        visible: opacity > 0.01
+                        opacity: active ? 1.0 : 0.0
+                        property real animX: (launcherWin.selectedIdx % 6) * appGrid.cellWidth + 4
+                        property real animY: Math.floor(launcherWin.selectedIdx / 6) * appGrid.cellHeight + 4
+                        Behavior on animX { NumberAnimation { duration: 150; easing.type: Easing.OutCubic } }
+                        Behavior on animY { NumberAnimation { duration: 150; easing.type: Easing.OutCubic } }
+                        Behavior on opacity { NumberAnimation { duration: 120; easing.type: Easing.OutCubic } }
+
+                        x: animX
+                        y: animY - appGrid.contentY
+                        width: Math.max(0, appGrid.cellWidth - 8)
+                        height: appGrid.cellHeight - 8
+                        radius: Theme.radiusMedium
+                        color: Theme.alpha(Theme.primaryContainer, 0.85)
+                    }
+
                     delegate: Item {
                         id: appCell
                         required property string appId
@@ -1229,9 +1250,9 @@ PanelWindow {
                             anchors.fill: parent
                             anchors.margins: 4
                             radius: Theme.radiusMedium
-                            color: appCell.isSelected
-                                ? Theme.alpha(Theme.primaryContainer, 0.85)
-                                : (cellMouse.containsMouse ? Theme.alpha(Theme.surfaceContainerHigh, 0.8) : "transparent")
+                            color: (!appCell.isSelected && cellMouse.containsMouse)
+                                ? Theme.alpha(Theme.surfaceContainerHigh, 0.8)
+                                : "transparent"
 
                             scale: cellMouse.pressed ? 0.92 : (cellMouse.containsMouse ? 1.05 : 1.0)
                             Behavior on scale { SpringAnimation { spring: Motion.spatialSpring; damping: Motion.spatialDamping } }

@@ -15,13 +15,14 @@ ColumnLayout {
     readonly property string normalizedQuery: searchQuery.trim().toLowerCase()
     readonly property bool searching: normalizedQuery.length > 0
     property bool searchAnimEnabled: false
+    readonly property bool animateSearch: searching || searchAnimEnabled
     property var tabMatches: ({})
     property bool hasSearchResults: true
     property var cfgData: ({})
 
     Timer {
         id: searchAnimHoldTimer
-        interval: 380
+        interval: 340
         repeat: false
         onTriggered: root.searchAnimEnabled = false
     }
@@ -106,6 +107,7 @@ ColumnLayout {
     }
     onCfgDataChanged: if (searching) Qt.callLater(refreshSearchMatches)
     property bool loaded: false
+    property string _lastCfgRaw: ""
     property bool saving: false
     property bool draggingMonitor: false
     property string statusMsg: ""
@@ -332,9 +334,23 @@ ColumnLayout {
         return (s && s[key] !== undefined && s[key] !== null) ? s[key] : fallback;
     }
 
+    Timer {
+        id: deferredReloadTimer
+        interval: 260
+        repeat: false
+        onTriggered: if (root.visible) root.reload()
+    }
+
+    Component.onCompleted: reload()
+
     onVisibleChanged: {
-        if (visible) reload();
-        else editingAutostartIdx = -1;
+        if (visible) {
+            if (!loaded) reload();
+            else deferredReloadTimer.restart();
+        } else {
+            deferredReloadTimer.stop();
+            editingAutostartIdx = -1;
+        }
     }
 
     Timer {
@@ -356,9 +372,11 @@ ColumnLayout {
             const raw = readProc.buf.trim();
             readProc.buf = "";
             if (code === 0 && raw) {
+                if (raw === root._lastCfgRaw && root.loaded) return;
                 try {
                     const parsed = JSON.parse(raw);
                     if (parsed && parsed.ok) {
+                        root._lastCfgRaw = raw;
                         root.cfgData = parsed;
                         root.loaded = true;
                     }
@@ -381,6 +399,7 @@ ColumnLayout {
             try {
                 const parsed = JSON.parse(raw);
                 if (parsed && parsed.ok) {
+                    root._lastCfgRaw = raw;
                     root.cfgData = parsed;
                     root.loaded = true;
                     root.statusIsError = false;
@@ -411,45 +430,47 @@ ColumnLayout {
         }
         readonly property bool shown: baseVisible && searchMatch
         readonly property real fullHeight: innerCol.implicitHeight + 24
+        property real animHeight: shown ? fullHeight : 0
+        property real animMargin: shown ? 10 : 0
 
-        visible: opacity > 0.01
+        visible: opacity > 0.01 || animHeight > 0.5 || animMargin > 0.5
         opacity: shown ? 1.0 : 0.0
         scale: shown ? 1.0 : 0.96
         transformOrigin: Item.Top
         transform: Translate {
             y: cardRoot.shown ? 0 : -6
             Behavior on y {
-                enabled: root.searchAnimEnabled
-                SpringAnimation { spring: 9.5; damping: 0.72; epsilon: 0.2 }
+                enabled: root.animateSearch
+                NumberAnimation { duration: 200; easing.type: Easing.OutCubic }
             }
         }
-        clip: opacity < 0.99 || height < (fullHeight - 1)
+        clip: opacity < 0.99 || animHeight < (fullHeight - 1)
         Layout.fillWidth: true
         Layout.minimumHeight: 0
-        Layout.preferredHeight: shown ? fullHeight : 0
-        Layout.maximumHeight: shown ? fullHeight : Layout.preferredHeight
-        Layout.bottomMargin: shown ? 10 : 0
+        Layout.preferredHeight: animHeight
+        Layout.maximumHeight: animHeight
+        Layout.bottomMargin: animMargin
         radius: Theme.radiusMedium
         color: Theme.alpha(Theme.surfaceContainerLow, 0.72)
         border.width: 1
         border.color: Theme.glassBorder
-        implicitHeight: fullHeight
+        implicitHeight: animHeight
 
         Behavior on opacity {
-            enabled: root.searchAnimEnabled
-            NumberAnimation { duration: 170; easing.type: Easing.OutCubic }
+            enabled: root.animateSearch
+            NumberAnimation { duration: 160; easing.type: Easing.OutCubic }
         }
         Behavior on scale {
-            enabled: root.searchAnimEnabled
-            SpringAnimation { spring: 9.5; damping: 0.72; epsilon: 0.002 }
+            enabled: root.animateSearch
+            NumberAnimation { duration: 200; easing.type: Easing.OutCubic }
         }
-        Behavior on Layout.preferredHeight {
-            enabled: root.searchAnimEnabled
-            SpringAnimation { spring: 9.5; damping: 0.78; epsilon: 0.5 }
+        Behavior on animHeight {
+            enabled: root.animateSearch
+            NumberAnimation { duration: 220; easing.type: Easing.OutCubic }
         }
-        Behavior on Layout.bottomMargin {
-            enabled: root.searchAnimEnabled
-            SpringAnimation { spring: 9.5; damping: 0.78; epsilon: 0.3 }
+        Behavior on animMargin {
+            enabled: root.animateSearch
+            NumberAnimation { duration: 220; easing.type: Easing.OutCubic }
         }
 
         ColumnLayout {
@@ -751,7 +772,7 @@ ColumnLayout {
     // =========================================================================
     ColumnLayout {
         id: tabLayout
-        visible: root.searching ? (Boolean(root.tabMatches.layout) || root.searchAnimEnabled) : (root.currentTab === "layout")
+        visible: root.searching ? (Boolean(root.tabMatches.layout) || implicitHeight > 0.5) : (root.currentTab === "layout")
         Layout.fillWidth: true
         spacing: 0
 
@@ -913,7 +934,7 @@ ColumnLayout {
     // =========================================================================
     ColumnLayout {
         id: tabLooks
-        visible: root.searching ? (Boolean(root.tabMatches.looks) || root.searchAnimEnabled) : (root.currentTab === "looks")
+        visible: root.searching ? (Boolean(root.tabMatches.looks) || implicitHeight > 0.5) : (root.currentTab === "looks")
         Layout.fillWidth: true
         spacing: 0
 
@@ -1077,7 +1098,7 @@ ColumnLayout {
     // =========================================================================
     ColumnLayout {
         id: tabEffects
-        visible: root.searching ? (Boolean(root.tabMatches.effects) || root.searchAnimEnabled) : (root.currentTab === "effects")
+        visible: root.searching ? (Boolean(root.tabMatches.effects) || implicitHeight > 0.5) : (root.currentTab === "effects")
         Layout.fillWidth: true
         spacing: 0
 
@@ -1228,7 +1249,7 @@ ColumnLayout {
     // =========================================================================
     ColumnLayout {
         id: tabOverview
-        visible: root.searching ? (Boolean(root.tabMatches.overview) || root.searchAnimEnabled) : (root.currentTab === "overview")
+        visible: root.searching ? (Boolean(root.tabMatches.overview) || implicitHeight > 0.5) : (root.currentTab === "overview")
         Layout.fillWidth: true
         spacing: 0
 
@@ -1315,7 +1336,7 @@ ColumnLayout {
     // =========================================================================
     ColumnLayout {
         id: tabInput
-        visible: root.searching ? (Boolean(root.tabMatches.input) || root.searchAnimEnabled) : (root.currentTab === "input")
+        visible: root.searching ? (Boolean(root.tabMatches.input) || implicitHeight > 0.5) : (root.currentTab === "input")
         Layout.fillWidth: true
         spacing: 0
 
@@ -1493,10 +1514,29 @@ ColumnLayout {
     // =========================================================================
     ColumnLayout {
         id: tabBinds
-        visible: root.searching ? Boolean(root.tabMatches.binds) : (root.currentTab === "binds")
+        readonly property bool shown: root.searching ? Boolean(root.tabMatches.binds) : (root.currentTab === "binds")
+        visible: root.searching ? (opacity > 0.01 || Layout.preferredHeight > 0.5 || Layout.bottomMargin > 0.5) : shown
+        opacity: shown ? 1.0 : 0.0
+        clip: root.searching && opacity < 0.99
         Layout.fillWidth: true
-        Layout.bottomMargin: visible ? 10 : 0
+        Layout.minimumHeight: 0
+        Layout.preferredHeight: shown ? implicitHeight : 0
+        Layout.maximumHeight: shown ? implicitHeight : Layout.preferredHeight
+        Layout.bottomMargin: shown ? 10 : 0
         spacing: 8
+
+        Behavior on opacity {
+            enabled: root.animateSearch
+            NumberAnimation { duration: 160; easing.type: Easing.OutCubic }
+        }
+        Behavior on Layout.preferredHeight {
+            enabled: root.animateSearch
+            NumberAnimation { duration: 220; easing.type: Easing.OutCubic }
+        }
+        Behavior on Layout.bottomMargin {
+            enabled: root.animateSearch
+            NumberAnimation { duration: 220; easing.type: Easing.OutCubic }
+        }
 
         Text {
             visible: root.searching
@@ -2112,7 +2152,7 @@ ColumnLayout {
     // =========================================================================
     ColumnLayout {
         id: tabOutputs
-        visible: root.searching ? (Boolean(root.tabMatches.outputs) || root.searchAnimEnabled) : (root.currentTab === "outputs")
+        visible: root.searching ? (Boolean(root.tabMatches.outputs) || implicitHeight > 0.5) : (root.currentTab === "outputs")
         Layout.fillWidth: true
         spacing: 0
 
@@ -2571,7 +2611,7 @@ ColumnLayout {
     // =========================================================================
     ColumnLayout {
         id: tabSystem
-        visible: root.searching ? (Boolean(root.tabMatches.system) || root.searchAnimEnabled) : (root.currentTab === "system")
+        visible: root.searching ? (Boolean(root.tabMatches.system) || implicitHeight > 0.5) : (root.currentTab === "system")
         Layout.fillWidth: true
         spacing: 0
 

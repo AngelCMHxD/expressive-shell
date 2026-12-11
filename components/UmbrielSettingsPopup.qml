@@ -88,7 +88,6 @@ PanelWindow {
             closeHideTimer.stop();
             windowVisible = true;
             card.state = "open";
-            umbSettings.reload();
             searchInput.forceActiveFocus();
             focusSearchTimer.restart();
         } else {
@@ -120,19 +119,14 @@ PanelWindow {
             }
         }
 
-        // Subtle scrim + click outside to close
-        Rectangle {
+        // Click outside to close (no fullscreen animated scrim so Umbriel doesn't repaint the whole screen per frame)
+        MouseArea {
             anchors.fill: parent
-            color: Qt.rgba(0, 0, 0, umbWin.isOpen ? 0.34 : 0.0)
-            Behavior on color { ColorAnimation { duration: Motion.fast } }
-            MouseArea {
-                anchors.fill: parent
-                onClicked: ShellState.closeOverlay()
-            }
+            onClicked: ShellState.closeOverlay()
         }
 
         // Centered M3 Expressive Settings Window
-        ClippingRectangle {
+        Rectangle {
             id: card
             anchors.centerIn: parent
             width: Math.min(820, parent.width - 80)
@@ -141,13 +135,16 @@ PanelWindow {
             color: Theme.glassSurface
             border.width: 1
             border.color: Theme.glassBorder
+            clip: true
 
             state: "closed"
+            opacity: 0.0
+            scale: 0.88
             states: [
                 State {
                     name: "closed"
-                    PropertyChanges { target: card; opacity: 0.0; scale: 0.94 }
-                    PropertyChanges { target: cardTranslate; y: 14 }
+                    PropertyChanges { target: card; opacity: 0.0; scale: 0.88 }
+                    PropertyChanges { target: cardTranslate; y: 16 }
                 },
                 State {
                     name: "open"
@@ -158,24 +155,24 @@ PanelWindow {
 
             transitions: [
                 Transition {
-                    to: "open"
+                    from: "closed"; to: "open"
                     ParallelAnimation {
-                        NumberAnimation { target: card; property: "opacity"; duration: Motion.fast; easing.type: Easing.OutCubic }
-                        SpringAnimation { target: card; property: "scale"; spring: 8.5; damping: 0.62; epsilon: 0.004 }
-                        SpringAnimation { target: cardTranslate; property: "y"; spring: 8.5; damping: 0.62; epsilon: 0.2 }
+                        NumberAnimation { target: card; property: "opacity"; from: 0.0; to: 1.0; duration: 45; easing.type: Easing.OutQuad }
+                        SpringAnimation { target: card; property: "scale"; spring: 7.5; damping: 0.36; epsilon: 0.004 }
+                        SpringAnimation { target: cardTranslate; property: "y"; spring: 7.5; damping: 0.36; epsilon: 0.004 }
                     }
                 },
                 Transition {
-                    to: "closed"
+                    from: "open"; to: "closed"
                     ParallelAnimation {
-                        NumberAnimation { target: card; property: "opacity"; duration: 130; easing.type: Easing.InCubic }
-                        NumberAnimation { target: card; property: "scale"; duration: 140; easing.type: Easing.InCubic }
-                        NumberAnimation { target: cardTranslate; property: "y"; duration: 140; easing.type: Easing.InCubic }
+                        NumberAnimation { target: card; property: "opacity"; duration: 120; easing.type: Easing.OutQuad }
+                        NumberAnimation { target: card; property: "scale"; duration: 130; easing.type: Easing.InCubic }
+                        NumberAnimation { target: cardTranslate; property: "y"; duration: 130; easing.type: Easing.InCubic }
                     }
                 }
             ]
 
-            transform: Translate { id: cardTranslate; y: 14 }
+            transform: Translate { id: cardTranslate; y: 16 }
 
             // Block click-through to backdrop
             MouseArea {
