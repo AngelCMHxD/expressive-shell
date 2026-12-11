@@ -29,6 +29,7 @@ PanelWindow {
     // Window snapping hover state
     property var hoveredWindow: null
     property real snapGuidePad: 0
+    property bool bottomBarNear: false
 
     NumberAnimation {
         id: snapGuideAnim
@@ -725,6 +726,7 @@ PanelWindow {
             }
 
             onPositionChanged: mouse => {
+                shotWin.bottomBarNear = mouse.y >= rootItem.height - 120;
                 if (!pressed) {
                     shotWin.updateHoveredWindow(mouse.x, mouse.y);
                     return;
@@ -1249,8 +1251,14 @@ PanelWindow {
             color: Theme.glassSurfaceHigh
             border.width: 1
             border.color: Theme.glassBorder
+            opacity: (shotWin.bottomBarNear && !toolbarHover.containsMouse) ? 0.28 : 1.0
+            Behavior on opacity { NumberAnimation { duration: 150; easing.type: Easing.OutQuad } }
 
-            MouseArea { anchors.fill: parent }
+            MouseArea {
+                id: toolbarHover
+                anchors.fill: parent
+                hoverEnabled: true
+            }
 
             RowLayout {
                 id: barRow
