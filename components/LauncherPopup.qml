@@ -122,22 +122,18 @@ PanelWindow {
     ]
 
     function executeSystemCommand(cmdId) {
-        ShellState.closeOverlay();
         switch (cmdId) {
         case "cmd:settings":
-            ShellState.qsInitialPage = "settings";
-            ShellState.toggleOverlay("quicksettings", modelData.name);
+            ShellState.openQuickSettingsPage("settings", modelData.name);
             break;
         case "cmd:customize":
-            ShellState.qsInitialPage = "customize";
-            ShellState.toggleOverlay("quicksettings", modelData.name);
+            ShellState.openQuickSettingsPage("customize", modelData.name);
             break;
         case "cmd:wallpapers":
             ShellState.toggleOverlay("wallpapers", modelData.name);
             break;
         case "cmd:sysmon":
-            ShellState.qsInitialPage = "sysmon";
-            ShellState.toggleOverlay("quicksettings", modelData.name);
+            ShellState.openQuickSettingsPage("sysmon", modelData.name);
             break;
         case "cmd:screenshot":
             ShellState.toggleOverlay("screenshot", modelData.name);
@@ -149,24 +145,34 @@ PanelWindow {
             ShellState.toggleOverlay("emoji", modelData.name);
             break;
         case "cmd:dnd":
+            ShellState.closeOverlay();
             ShellState.dnd = !ShellState.dnd;
             break;
         case "cmd:update":
+            ShellState.closeOverlay();
             UpdateChecker.requestCheck(true);
             break;
         case "cmd:reload":
+            ShellState.closeOverlay();
             Quickshell.execDetached(["sh", "-c", "pkill -x qs 2>/dev/null; pkill -x quickshell 2>/dev/null; sleep 0.2; exec qs"]);
             break;
         case "cmd:lock":
+            ShellState.closeOverlay();
             SystemStatus.lockSession();
             break;
         case "cmd:suspend":
+            ShellState.closeOverlay();
             SystemStatus.suspendSystem();
             break;
         case "cmd:reboot":
+            ShellState.closeOverlay();
             SystemStatus.rebootSystem();
             break;
+        case "cmd:session":
+            ShellState.toggleOverlay("session", modelData.name);
+            break;
         case "cmd:poweroff":
+            ShellState.closeOverlay();
             SystemStatus.poweroffSystem();
             break;
         }
@@ -1805,7 +1811,7 @@ PanelWindow {
                                 { icon: "󰸉", cmd: "cmd:wallpapers" },
                                 { icon: "󰒓", cmd: "cmd:settings" },
                                 { icon: "󰌾", cmd: "cmd:lock" },
-                                { icon: "󰐥", cmd: "cmd:poweroff" }
+                                { icon: "󰐥", cmd: "cmd:session" }
                             ]
                             delegate: Rectangle {
                                 required property var modelData
