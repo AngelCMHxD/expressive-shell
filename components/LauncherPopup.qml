@@ -193,6 +193,15 @@ PanelWindow {
             .replace(/\be\b/g, "Math.E")
             .replace(/\b(sqrt|abs|round|floor|ceil|sin|cos|tan|log|log10|min|max|pow)\b/gi, m => "Math." + m.toLowerCase());
 
+        // Fast-path: exact arbitrary-precision BigInt for pure integer expressions (+, -, *, ^, ())
+        if (/^[0-9+\-*^()\s]+$/.test(s)) {
+            try {
+                const bigExpr = s.replace(/\^/g, "**").replace(/\b(\d+)\b/g, "$1n");
+                const bigVal = Function("\"use strict\"; return (" + bigExpr + ");")();
+                if (typeof bigVal === "bigint") return bigVal.toString();
+            } catch (e) {}
+        }
+
         // Reject any remaining bare identifiers that aren't Math.*
         const stripped = replaced.replace(/Math\.(PI|E|sqrt|abs|round|floor|ceil|sin|cos|tan|log|log10|min|max|pow)/g, "");
         if (/[a-zA-Z_]/.test(stripped)) return null;
@@ -200,9 +209,11 @@ PanelWindow {
         try {
             const val = Function("\"use strict\"; return (" + replaced + ");")();
             if (typeof val !== "number" || !isFinite(val)) return null;
-            // Format cleanly (avoid floating point noise like 0.30000000000000004)
-            const rounded = Math.round(val * 1e10) / 1e10;
-            return String(rounded);
+            // Format cleanly without overflowing MAX_SAFE_INTEGER
+            if (Number.isInteger(val) && Math.abs(val) <= Number.MAX_SAFE_INTEGER) {
+                return String(val);
+            }
+            return String(Number(val.toPrecision(12)));
         } catch (e) {
             return null;
         }
@@ -371,10 +382,16 @@ PanelWindow {
     // =========================================================================
     // Search & Command Mode Sync (incremental diff so only new/removed items animate)
     // =========================================================================
+    function _diffKey(kind, itemId) {
+        // Singleton dynamic rows update in-place instead of remove+insert blinking while typing
+        if (kind === "calc" || kind === "web" || kind === "run" || kind === "run_term" || kind === "bang_open") return kind;
+        return kind + ":" + itemId;
+    }
+
     function applySearchModelDiff(nextList) {
         const nextMap = {};
         for (let i = 0; i < nextList.length; i++) {
-            const key = nextList[i].kind + ":" + nextList[i].itemId;
+            const key = _diffKey(nextList[i].kind, nextList[i].itemId);
             nextList[i]._key = key;
             nextMap[key] = true;
         }
@@ -382,17 +399,17 @@ PanelWindow {
         // 1. Remove items no longer in results
         for (let i = searchModel.count - 1; i >= 0; i--) {
             const row = searchModel.get(i);
-            const k = row.kind + ":" + row.itemId;
+            const k = _diffKey(row.kind, row.itemId);
             if (!nextMap[k]) searchModel.remove(i);
         }
 
-        // 2. Insert new items, move reordered items, update highlight text in-place
+        // 2. Insert new items, move reordered items, update text/value in-place
         for (let targetIdx = 0; targetIdx < nextList.length; targetIdx++) {
             const item = nextList[targetIdx];
             let curIdx = -1;
             for (let j = targetIdx; j < searchModel.count; j++) {
                 const row = searchModel.get(j);
-                if (row.kind === item.kind && row.itemId === item.itemId) {
+                if (_diffKey(row.kind, row.itemId) === item._key) {
                     curIdx = j;
                     break;
                 }
@@ -409,6 +426,7 @@ PanelWindow {
                 });
             } else {
                 if (curIdx !== targetIdx) searchModel.move(curIdx, targetIdx, 1);
+                searchModel.setProperty(targetIdx, "itemId", item.itemId);
                 searchModel.setProperty(targetIdx, "titleHtml", item.titleHtml);
                 searchModel.setProperty(targetIdx, "subtitle", item.subtitle);
                 searchModel.setProperty(targetIdx, "badge", item.badge);
@@ -530,21 +548,32 @@ PanelWindow {
 
         // 3. Inline Calculator (`= expr` or auto-detected math)
         const mathAns = evalMath(raw);
-        if (mathAns !== null) {
-            const expr = raw.startsWith("=") ? raw.slice(1).trim() : raw;
+        if (raw.startsWith("=")) {
+            const expr = raw.slice(1).trim();
             nextList.push({
                 kind: "calc",
-                itemId: mathAns,
-                titleHtml: "<b>" + escapeHtml(mathAns) + "</b>",
-                subtitle: expr + "  ·  Press Enter to copy result",
+                itemId: mathAns !== null ? mathAns : "",
+                titleHtml: mathAns !== null ? ("<b>" + escapeHtml(mathAns) + "</b>") : "<b>…</b>",
+                subtitle: mathAns !== null
+                    ? (expr + "  ·  Press Enter to copy result")
+                    : (expr.length > 0 ? (expr + "  ·  Keep typing…") : "Type a math expression (e.g. = 42 * 1.15)"),
                 badge: "CALC",
                 iconSource: "",
                 iconGlyph: "󰪚"
             });
-            if (raw.startsWith("=")) {
-                applySearchModelDiff(nextList);
-                return;
-            }
+            applySearchModelDiff(nextList);
+            return;
+        }
+        if (mathAns !== null) {
+            nextList.push({
+                kind: "calc",
+                itemId: mathAns,
+                titleHtml: "<b>" + escapeHtml(mathAns) + "</b>",
+                subtitle: raw + "  ·  Press Enter to copy result",
+                badge: "CALC",
+                iconSource: "",
+                iconGlyph: "󰪚"
+            });
         }
 
         const scored = [];
@@ -719,6 +748,7 @@ PanelWindow {
         } else if (item.kind === "cmd") {
             executeSystemCommand(item.itemId);
         } else if (item.kind === "calc") {
+            if (!item.itemId) return;
             Quickshell.execDetached(["sh", "-c", "printf '%s' \"$1\" | wl-copy", "sh", item.itemId]);
             Quickshell.execDetached(["notify-send", "-a", "Expressive Shell", "-i", "accessories-calculator", "Copied result", item.itemId]);
             ShellState.closeOverlay();
@@ -1438,13 +1468,18 @@ PanelWindow {
                     // Standalone highlight pill (never rides moving delegates or causes ListView auto-scroll)
                     Rectangle {
                         id: searchHighlight
-                        visible: searchModel.count > 0 && launcherWin.selectedIdx >= 0 && launcherWin.selectedIdx < searchModel.count
+                        readonly property bool active: searchModel.count > 0 && launcherWin.selectedIdx >= 0 && launcherWin.selectedIdx < searchModel.count
+                        visible: opacity > 0.01
+                        opacity: active ? 1.0 : 0.0
+                        scale: active ? 1.0 : 0.94
                         readonly property bool firstIsCalc: searchModel.count > 0 && searchModel.get(0).kind === "calc"
                         property real animY: {
                             if (launcherWin.selectedIdx <= 0) return 0;
                             return (firstIsCalc ? 62 : 54) + (launcherWin.selectedIdx - 1) * 54;
                         }
                         Behavior on animY { NumberAnimation { duration: 150; easing.type: Easing.OutCubic } }
+                        Behavior on opacity { NumberAnimation { duration: 140; easing.type: Easing.OutCubic } }
+                        Behavior on scale { SpringAnimation { spring: Motion.popSpring; damping: Motion.popDamping; epsilon: 0.005 } }
 
                         x: 0
                         y: animY - searchList.contentY
@@ -1473,12 +1508,16 @@ PanelWindow {
 
                     add: Transition {
                         ParallelAnimation {
-                            NumberAnimation { property: "opacity"; from: 0.0; to: 1.0; duration: 120; easing.type: Easing.OutCubic }
-                            NumberAnimation { property: "scale"; from: 0.96; to: 1.0; duration: 140; easing.type: Easing.OutCubic }
+                            NumberAnimation { property: "opacity"; from: 0.0; to: 1.0; duration: 140; easing.type: Easing.OutCubic }
+                            NumberAnimation { property: "scale"; from: 0.90; to: 1.0; duration: 200; easing.type: Easing.OutBack; easing.overshoot: 1.15 }
+                            NumberAnimation { property: "x"; from: -10; to: 0; duration: 180; easing.type: Easing.OutCubic }
                         }
                     }
                     remove: Transition {
-                        NumberAnimation { property: "opacity"; to: 0.0; duration: 90; easing.type: Easing.InCubic }
+                        ParallelAnimation {
+                            NumberAnimation { property: "opacity"; to: 0.0; duration: 100; easing.type: Easing.InCubic }
+                            NumberAnimation { property: "scale"; to: 0.92; duration: 100; easing.type: Easing.InCubic }
+                        }
                     }
                     move: Transition {
                         NumberAnimation { properties: "x,y"; duration: 200; easing.type: Easing.OutCubic }
@@ -1567,14 +1606,104 @@ PanelWindow {
                                 Layout.fillWidth: true
                                 spacing: 1
 
+                                // Per-digit animated calculator display (prefix/suffix diff + smooth Row.move)
+                                Row {
+                                    id: calcDigitsRow
+                                    visible: sRow.isCalc
+                                    Layout.fillWidth: true
+                                    spacing: 0
+                                    readonly property string displayStr: sRow.itemId.length > 0 ? sRow.itemId : "…"
+
+                                    move: Transition {
+                                        NumberAnimation { properties: "x"; duration: 160; easing.type: Easing.OutCubic }
+                                    }
+
+                                    ListModel { id: digitModel }
+
+                                    function syncDigits(str) {
+                                        const next = String(str || "…");
+                                        let cur = "";
+                                        for (let i = 0; i < digitModel.count; i++) cur += digitModel.get(i).ch;
+                                        if (cur === next) return;
+
+                                        // Longest common prefix
+                                        let pre = 0;
+                                        const minLen = Math.min(cur.length, next.length);
+                                        while (pre < minLen && cur.charAt(pre) === next.charAt(pre)) pre++;
+
+                                        // Longest common suffix (not overlapping prefix)
+                                        let suf = 0;
+                                        while (suf < (minLen - pre)
+                                            && cur.charAt(cur.length - 1 - suf) === next.charAt(next.length - 1 - suf)) {
+                                            suf++;
+                                        }
+
+                                        const oldMidLen = cur.length - pre - suf;
+                                        const newMidLen = next.length - pre - suf;
+                                        const sharedMid = Math.min(oldMidLen, newMidLen);
+
+                                        // 1. Update overlapping middle characters in-place
+                                        for (let i = 0; i < sharedMid; i++) {
+                                            digitModel.setProperty(pre + i, "ch", next.charAt(pre + i));
+                                        }
+                                        // 2. Remove excess middle characters (suffix slides left)
+                                        if (oldMidLen > newMidLen) {
+                                            digitModel.remove(pre + sharedMid, oldMidLen - newMidLen);
+                                        }
+                                        // 3. Insert new middle characters (suffix slides right to make room)
+                                        for (let i = sharedMid; i < newMidLen; i++) {
+                                            digitModel.insert(pre + i, { ch: next.charAt(pre + i) });
+                                        }
+                                    }
+
+                                    onDisplayStrChanged: syncDigits(displayStr)
+                                    Component.onCompleted: syncDigits(displayStr)
+
+                                    Repeater {
+                                        model: digitModel
+
+                                        delegate: Text {
+                                            id: digitTxt
+                                            required property string ch
+                                            property bool initialized: false
+
+                                            text: ch
+                                            color: sRow.isSelected ? Theme.fgPrimaryContainer : Theme.fgSurface
+                                            font.family: Theme.fontSans
+                                            font.pixelSize: 16
+                                            font.weight: Font.Bold
+                                            transformOrigin: Item.Center
+                                            transform: Translate { id: digitSlide; y: 0 }
+                                            Behavior on color { ColorAnimation { duration: Motion.fast } }
+
+                                            onChChanged: {
+                                                if (initialized) digitTickAnim.restart();
+                                            }
+                                            Component.onCompleted: {
+                                                initialized = true;
+                                                digitTickAnim.restart();
+                                            }
+
+                                            ParallelAnimation {
+                                                id: digitTickAnim
+                                                NumberAnimation { target: digitSlide; property: "y"; from: 6; to: 0; duration: 150; easing.type: Easing.OutCubic }
+                                                NumberAnimation { target: digitTxt; property: "opacity"; from: 0.25; to: 1.0; duration: 140; easing.type: Easing.OutCubic }
+                                                SpringAnimation { target: digitTxt; property: "scale"; from: 0.82; to: 1.0; spring: Motion.popSpring; damping: Motion.popDamping; epsilon: 0.005 }
+                                            }
+                                        }
+                                    }
+                                }
+
                                 Text {
+                                    id: sTitleTxt
+                                    visible: !sRow.isCalc
                                     Layout.fillWidth: true
                                     elide: Text.ElideRight
                                     textFormat: Text.RichText
                                     text: sRow.titleHtml
                                     color: sRow.isSelected ? Theme.fgPrimaryContainer : Theme.fgSurface
                                     font.family: Theme.fontSans
-                                    font.pixelSize: sRow.isCalc ? 16 : 13
+                                    font.pixelSize: 13
                                     font.weight: Font.Medium
                                     Behavior on color { ColorAnimation { duration: Motion.fast } }
                                 }
