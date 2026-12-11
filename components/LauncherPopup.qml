@@ -1463,7 +1463,15 @@ PanelWindow {
                             hoverEnabled: true
                             cursorShape: Qt.PointingHandCursor
                             acceptedButtons: Qt.LeftButton | Qt.RightButton
-                            onEntered: launcherWin.selectedIdx = bRow.index
+                            onPositionChanged: mouse => {
+                                const pt = mapToItem(null, mouse.x, mouse.y);
+                                if (launcherWin.lastMouseX < 0) { launcherWin.lastMouseX = pt.x; launcherWin.lastMouseY = pt.y; return; }
+                                if (Math.abs(pt.x - launcherWin.lastMouseX) > 1.5 || Math.abs(pt.y - launcherWin.lastMouseY) > 1.5) {
+                                    launcherWin.lastMouseX = pt.x;
+                                    launcherWin.lastMouseY = pt.y;
+                                    launcherWin.selectedIdx = bRow.index;
+                                }
+                            }
                             onClicked: mouse => {
                                 if (mouse.button === Qt.RightButton) {
                                     const pt = bRow.mapToItem(null, mouse.x, mouse.y);
@@ -1772,7 +1780,15 @@ PanelWindow {
                             hoverEnabled: true
                             cursorShape: Qt.PointingHandCursor
                             acceptedButtons: Qt.LeftButton | Qt.RightButton
-                            onEntered: launcherWin.selectedIdx = sRow.index
+                            onPositionChanged: mouse => {
+                                const pt = mapToItem(null, mouse.x, mouse.y);
+                                if (launcherWin.lastMouseX < 0) { launcherWin.lastMouseX = pt.x; launcherWin.lastMouseY = pt.y; return; }
+                                if (Math.abs(pt.x - launcherWin.lastMouseX) > 1.5 || Math.abs(pt.y - launcherWin.lastMouseY) > 1.5) {
+                                    launcherWin.lastMouseX = pt.x;
+                                    launcherWin.lastMouseY = pt.y;
+                                    launcherWin.selectedIdx = sRow.index;
+                                }
+                            }
                             onClicked: mouse => {
                                 if (mouse.button === Qt.RightButton && sRow.kind === "app") {
                                     const pt = sRow.mapToItem(null, mouse.x, mouse.y);
