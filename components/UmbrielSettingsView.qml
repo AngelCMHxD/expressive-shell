@@ -27,12 +27,83 @@ ColumnLayout {
         onTriggered: root.searchAnimEnabled = false
     }
 
+    readonly property var searchSynonyms: ({
+        "gap":        ["spacing", "margin", "padding", "gaps"],
+        "spacing":    ["gap", "margin", "padding"],
+        "margin":     ["gap", "spacing", "padding"],
+        "blur":       ["frost", "frosted", "glass", "acrylic", "transparency", "translucent"],
+        "frost":      ["blur", "glass", "transparency"],
+        "glass":      ["blur", "frost", "opacity", "transparency"],
+        "opacity":    ["transparency", "alpha", "translucent", "dim"],
+        "transparency": ["opacity", "alpha", "blur", "glass"],
+        "border":     ["outline", "frame", "stroke", "edge"],
+        "outline":    ["border", "frame", "stroke"],
+        "corner":     ["radius", "round", "rounded", "rounding"],
+        "radius":     ["corner", "round", "rounded", "rounding"],
+        "round":      ["corner", "radius", "rounded"],
+        "rounded":    ["corner", "radius", "round"],
+        "shadow":     ["elevation", "drop", "glow"],
+        "animation":  ["anim", "motion", "speed", "duration", "spring", "transition", "curve", "easing"],
+        "anim":       ["animation", "motion", "speed", "duration", "spring"],
+        "speed":      ["duration", "animation", "sensitivity", "rate", "repeat"],
+        "cursor":     ["pointer", "mouse", "theme", "size", "warp"],
+        "pointer":    ["cursor", "mouse"],
+        "mouse":      ["cursor", "pointer", "sensitivity", "accel", "scroll", "focus"],
+        "touchpad":   ["trackpad", "tap", "natural", "gesture", "palm", "scroll"],
+        "trackpad":   ["touchpad", "tap", "natural", "gesture"],
+        "keyboard":   ["xkb", "layout", "repeat", "numlock", "caps", "typing"],
+        "monitor":    ["display", "screen", "output", "resolution", "refresh", "hz", "scale", "dpi", "vrr", "freesync"],
+        "display":    ["monitor", "screen", "output", "resolution", "refresh", "hz", "scale", "dpi", "vrr"],
+        "screen":     ["monitor", "display", "output", "resolution", "refresh"],
+        "output":     ["monitor", "display", "screen", "resolution", "refresh", "scale"],
+        "dpi":        ["scale", "scaling", "monitor", "display"],
+        "scale":      ["dpi", "scaling", "zoom"],
+        "hz":         ["refresh", "rate", "fps", "vrr"],
+        "refresh":    ["hz", "rate", "fps", "vrr"],
+        "freesync":   ["vrr", "adaptive", "sync"],
+        "vrr":        ["freesync", "adaptive", "refresh"],
+        "keybind":    ["shortcut", "hotkey", "bind", "key"],
+        "shortcut":   ["keybind", "hotkey", "bind"],
+        "hotkey":     ["keybind", "shortcut", "bind"],
+        "autostart":  ["startup", "boot", "launch", "exec", "login"],
+        "startup":    ["autostart", "boot", "launch"],
+        "focus":      ["hover", "sloppy", "warp", "follow", "raise"],
+        "sloppy":     ["focus", "hover", "follow"],
+        "overview":   ["workspace", "expose", "hot", "corner"],
+        "tiling":     ["layout", "scrolling", "dwindle", "master", "stacking"],
+        "color":      ["colour", "theme", "accent", "tint"],
+        "colour":     ["color", "theme", "accent"]
+    })
+
     function matchesSearch(haystack) {
         if (!searching) return true;
         const text = String(haystack || "").toLowerCase();
         const tokens = normalizedQuery.split(/\s+/);
         for (let i = 0; i < tokens.length; i++) {
-            if (tokens[i] && text.indexOf(tokens[i]) === -1) return false;
+            const tok = tokens[i];
+            if (!tok) continue;
+            if (text.indexOf(tok) !== -1) continue;
+            // Check synonym expansion for this token
+            let synHit = false;
+            const directSyns = searchSynonyms[tok];
+            if (directSyns) {
+                for (let j = 0; j < directSyns.length; j++) {
+                    if (text.indexOf(directSyns[j]) !== -1) { synHit = true; break; }
+                }
+            }
+            if (!synHit) {
+                // Also match prefix of synonym keys (e.g. "trackp" -> "touchpad")
+                for (const k in searchSynonyms) {
+                    if (k.startsWith(tok) && tok.length >= 3) {
+                        const list = searchSynonyms[k];
+                        for (let j = 0; j < list.length; j++) {
+                            if (text.indexOf(list[j]) !== -1) { synHit = true; break; }
+                        }
+                        if (synHit) break;
+                    }
+                }
+            }
+            if (!synHit) return false;
         }
         return true;
     }
@@ -45,6 +116,7 @@ ColumnLayout {
             if (typeof node.title === "string" && node.title) parts.push(node.title);
             if (typeof node.label === "string" && node.label) parts.push(node.label);
             if (typeof node.subtitle === "string" && node.subtitle) parts.push(node.subtitle);
+            if (typeof node.keywords === "string" && node.keywords) parts.push(node.keywords);
             if (typeof node.text === "string" && node.text && node.text.length > 1) parts.push(node.text);
             if (Array.isArray(node.options)) {
                 for (let j = 0; j < node.options.length; j++) {
@@ -420,16 +492,18 @@ ColumnLayout {
         id: cardRoot
         default property alias cardContent: innerCol.data
         property string title: ""
+        property string keywords: ""
         property bool baseVisible: true
         readonly property bool isUmbrielCard: true
+        readonly property bool titleMatches: root.searching && root.matchesSearch((title || "") + " " + (keywords || ""))
         readonly property bool searchMatch: {
             const _q = root.normalizedQuery;
             const _c = root.cfgData;
             if (!root.searching) return true;
-            return root.matchesSearch((title || "") + " " + root.collectSearchText(innerCol));
+            return titleMatches || root.matchesSearch((title || "") + " " + (keywords || "") + " " + root.collectSearchText(innerCol));
         }
         readonly property bool shown: baseVisible && searchMatch
-        readonly property real fullHeight: innerCol.implicitHeight + 24
+        readonly property real fullHeight: innerCol.implicitHeight + 16
         property real animHeight: shown ? fullHeight : 0
         property real animMargin: shown ? 10 : 0
 
@@ -478,8 +552,10 @@ ColumnLayout {
             anchors.left: parent.left
             anchors.right: parent.right
             anchors.top: parent.top
-            anchors.margins: 12
-            spacing: 8
+            anchors.leftMargin: 12
+            anchors.rightMargin: 12
+            anchors.topMargin: 12
+            spacing: 0
 
             Text {
                 visible: title.length > 0
@@ -488,6 +564,7 @@ ColumnLayout {
                 font.family: Theme.fontSans
                 font.pixelSize: 13
                 font.weight: Font.DemiBold
+                Layout.bottomMargin: 8
             }
         }
     }
@@ -495,12 +572,28 @@ ColumnLayout {
     component ToggleRow: Rectangle {
         property string label: ""
         property string subtitle: ""
+        property string keywords: ""
         property bool checked: false
         signal toggled(bool nextVal)
-        readonly property bool searchHit: root.searching && root.matchesSearch(label + " " + subtitle)
+        readonly property bool searchHit: root.searching && root.matchesSearch(label + " " + subtitle + " " + keywords)
+        readonly property bool cardTitleMatches: parent && parent.parent && parent.parent.isUmbrielCard ? parent.parent.titleMatches : false
+        readonly property bool rowShown: !root.searching || searchHit || cardTitleMatches
+        readonly property real rowFullHeight: subtitle.length > 0 ? 48 : 38
+        property real rowAnimHeight: rowShown ? rowFullHeight : 0
+        property real rowAnimMargin: rowShown ? 8 : 0
 
+        visible: opacity > 0.01 || rowAnimHeight > 0.5 || rowAnimMargin > 0.5
+        opacity: rowShown ? 1.0 : 0.0
+        clip: opacity < 0.99 || rowAnimHeight < (rowFullHeight - 1)
         Layout.fillWidth: true
-        implicitHeight: subtitle.length > 0 ? 48 : 38
+        Layout.minimumHeight: 0
+        Layout.preferredHeight: rowAnimHeight
+        Layout.maximumHeight: rowAnimHeight
+        Layout.bottomMargin: rowAnimMargin
+        implicitHeight: rowAnimHeight
+        Behavior on opacity { enabled: root.animateSearch; NumberAnimation { duration: 150; easing.type: Easing.OutCubic } }
+        Behavior on rowAnimHeight { enabled: root.animateSearch; NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
+        Behavior on rowAnimMargin { enabled: root.animateSearch; NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
         radius: 12
         color: togM.containsMouse ? Theme.surfaceContainerHighest : Theme.surfaceContainerHigh
         border.width: 1
@@ -572,14 +665,42 @@ ColumnLayout {
     component SegRow: ColumnLayout {
         id: segRoot
         property string label: ""
+        property string keywords: ""
         property var options: []
         property string currentValue: ""
         signal selected(string val)
+        readonly property string optionsText: {
+            const list = options || [];
+            const parts = [];
+            for (let i = 0; i < list.length; i++) {
+                const o = list[i];
+                if (typeof o === "string") parts.push(o);
+                else if (o && o.label) parts.push(o.label);
+            }
+            return parts.join(" ");
+        }
+        readonly property bool searchHit: root.searching && root.matchesSearch(label + " " + keywords + " " + optionsText)
+        readonly property bool cardTitleMatches: parent && parent.parent && parent.parent.isUmbrielCard ? parent.parent.titleMatches : false
+        readonly property bool rowShown: !root.searching || searchHit || cardTitleMatches
+        readonly property real rowFullHeight: (label.length > 0 ? (segLabel.implicitHeight + 5) : 0) + segContainer.implicitHeight
+        property real rowAnimHeight: rowShown ? rowFullHeight : 0
+        property real rowAnimMargin: rowShown ? 8 : 0
 
+        visible: opacity > 0.01 || rowAnimHeight > 0.5 || rowAnimMargin > 0.5
+        opacity: rowShown ? 1.0 : 0.0
+        clip: opacity < 0.99 || rowAnimHeight < (rowFullHeight - 1)
         Layout.fillWidth: true
+        Layout.minimumHeight: 0
+        Layout.preferredHeight: rowAnimHeight
+        Layout.maximumHeight: rowAnimHeight
+        Layout.bottomMargin: rowAnimMargin
         spacing: 5
+        Behavior on opacity { enabled: root.animateSearch; NumberAnimation { duration: 150; easing.type: Easing.OutCubic } }
+        Behavior on rowAnimHeight { enabled: root.animateSearch; NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
+        Behavior on rowAnimMargin { enabled: root.animateSearch; NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
 
         Text {
+            id: segLabel
             visible: label.length > 0
             text: label
             color: (root.searching && root.matchesSearch(label)) ? Theme.primary : Theme.fgSurfaceVariant
@@ -670,6 +791,7 @@ ColumnLayout {
     component StepperRow: Rectangle {
         id: stepRoot
         property string label: ""
+        property string keywords: ""
         property real value: 0
         property real step: 1
         property real minVal: 0
@@ -677,12 +799,26 @@ ColumnLayout {
         property string suffix: ""
         property int decimals: 0
         signal valueChangedRequest(real nextVal)
-        readonly property bool searchHit: root.searching && root.matchesSearch(label)
+        readonly property bool searchHit: root.searching && root.matchesSearch(label + " " + keywords)
+        readonly property bool cardTitleMatches: parent && parent.parent && parent.parent.isUmbrielCard ? parent.parent.titleMatches : false
+        readonly property bool rowShown: !root.searching || searchHit || cardTitleMatches
+        property real rowAnimHeight: rowShown ? 40 : 0
+        property real rowAnimMargin: rowShown ? 8 : 0
 
+        visible: opacity > 0.01 || rowAnimHeight > 0.5 || rowAnimMargin > 0.5
+        opacity: rowShown ? 1.0 : 0.0
+        clip: opacity < 0.99 || rowAnimHeight < 39
         onValueChanged: valPopAnim.restart()
 
         Layout.fillWidth: true
-        height: 40
+        Layout.minimumHeight: 0
+        Layout.preferredHeight: rowAnimHeight
+        Layout.maximumHeight: rowAnimHeight
+        Layout.bottomMargin: rowAnimMargin
+        implicitHeight: rowAnimHeight
+        Behavior on opacity { enabled: root.animateSearch; NumberAnimation { duration: 150; easing.type: Easing.OutCubic } }
+        Behavior on rowAnimHeight { enabled: root.animateSearch; NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
+        Behavior on rowAnimMargin { enabled: root.animateSearch; NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
         radius: 12
         color: Theme.surfaceContainerHigh
         border.width: 1
