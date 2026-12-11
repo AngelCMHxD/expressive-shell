@@ -1050,6 +1050,10 @@ Scope {
                     event.accepted = true;
                     powerRow.handleEnter();
                 }
+                Keys.onSpacePressed: (event) => {
+                    event.accepted = true;
+                    powerRow.handleEnter();
+                }
                 Keys.onEscapePressed: (event) => {
                     event.accepted = true;
                     powerRow.pendingAction = "";
