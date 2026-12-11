@@ -195,6 +195,7 @@ Singleton {
     property bool editingDesktopWidgets: false
     property string activeOverlay: ""
     property string activeOverlayOutput: ""
+    property bool screenshotOpen: false
     property string previousOverlay: ""
     property real currentCardW: 0
     property real currentCardH: 0
@@ -1383,6 +1384,10 @@ Singleton {
     onTopBarOrderChanged: scheduleSave()
 
     function toggleOverlay(name, outputName) {
+        if (name === "screenshot") {
+            screenshotOpen = !screenshotOpen;
+            return;
+        }
         qsInitialPage = "";
         morphFromW = currentCardW;
         morphFromH = currentCardH;
@@ -1412,12 +1417,17 @@ Singleton {
     }
 
     function closeOverlay() {
+        if (screenshotOpen) {
+            screenshotOpen = false;
+            return;
+        }
         previousOverlay = activeOverlay;
         activeOverlay = "";
         activeOverlayOutput = "";
     }
 
     function lock() {
+        screenshotOpen = false;
         activeOverlay = "";
         activeOverlayOutput = "";
         locked = true;

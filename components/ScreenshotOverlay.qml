@@ -13,7 +13,7 @@ PanelWindow {
     required property var modelData
     screen: modelData
 
-    readonly property bool isOpen: ShellState.activeOverlay === "screenshot"
+    readonly property bool isOpen: ShellState.screenshotOpen
     property bool windowVisible: false
     property string freezePath: ""
     property string errorMsg: ""
