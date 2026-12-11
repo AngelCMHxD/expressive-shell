@@ -430,6 +430,7 @@ PanelWindow {
                         Text {
                             anchors.centerIn: parent
                             text: modelData.ch
+                            color: Theme.fgSurface
                             font.pixelSize: 22
                         }
 
