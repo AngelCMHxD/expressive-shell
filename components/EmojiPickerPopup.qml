@@ -35,7 +35,7 @@ PanelWindow {
 
     Timer {
         id: typeSendTimer
-        interval: 15
+        interval: 25
         repeat: false
         onTriggered: {
             Quickshell.execDetached(["wtype", "-M", "ctrl", "-k", "v", "-m", "ctrl"]);
@@ -45,7 +45,7 @@ PanelWindow {
 
     Timer {
         id: focusRestoreTimer
-        interval: 20
+        interval: 30
         repeat: false
         onTriggered: {
             emojiWin.yieldingFocus = false;
@@ -216,15 +216,8 @@ PanelWindow {
             }
         }
         if (hasWtype) {
-            // Prepare clipboard & schedule restore in background BEFORE yielding focus
-            Quickshell.execDetached([
-                "sh", "-c",
-                "OLD=$(wl-paste -n 2>/dev/null || true); " +
-                "wl-copy -- \"$1\"; " +
-                "sleep 0.22; " +
-                "if [ -n \"$OLD\" ]; then printf '%s' \"$OLD\" | wl-copy; fi",
-                "--", ch
-            ]);
+            // Copy immediately so wtype always has the emoji ready, then restore previous clipboard
+            Quickshell.execDetached(["wl-copy", "--", ch]);
             yieldingFocus = true;
             typeSendTimer.restart();
         } else {
