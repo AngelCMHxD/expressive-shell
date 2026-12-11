@@ -88,7 +88,7 @@ PanelWindow {
     exclusiveZone: 0
     color: "transparent"
 
-    WlrLayershell.namespace: "expressive-emoji"
+    WlrLayershell.namespace: "expressive-shade"
     WlrLayershell.layer: WlrLayer.Overlay
     WlrLayershell.keyboardFocus: (isOpen && !yieldingFocus) ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
 
@@ -255,7 +255,7 @@ PanelWindow {
         width: 420
         height: 440
         radius: 24
-        color: Theme.glassSurfaceHigh
+        color: Theme.glassSurface
         border.width: 1
         border.color: Theme.glassBorder
 

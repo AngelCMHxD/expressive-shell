@@ -52,7 +52,7 @@ PanelWindow {
     exclusiveZone: 0
     color: "transparent"
 
-    WlrLayershell.namespace: "expressive-clipboard"
+    WlrLayershell.namespace: "expressive-shade"
     WlrLayershell.layer: WlrLayer.Overlay
     WlrLayershell.keyboardFocus: isOpen ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
 

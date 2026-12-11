@@ -95,8 +95,7 @@ PanelWindow {
     exclusiveZone: 0
     color: "transparent"
 
-    // Dedicated namespace outside Umbriel's blur rule so the background behind the menu isn't blurred
-    WlrLayershell.namespace: "expressive-session"
+    WlrLayershell.namespace: "expressive-launcher"
     WlrLayershell.layer: WlrLayer.Overlay
     WlrLayershell.keyboardFocus: isOpen ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
 
@@ -117,7 +116,7 @@ PanelWindow {
         Behavior on width { enabled: sessWin.morphBehaviorsEnabled; SpringAnimation { spring: Motion.morphSpring; damping: Motion.morphDamping; epsilon: 0.4 } }
         Behavior on height { enabled: sessWin.morphBehaviorsEnabled; SpringAnimation { spring: Motion.morphSpring; damping: Motion.morphDamping; epsilon: 0.4 } }
         radius: Theme.radiusExtraLarge
-        color: Theme.alpha(Theme.surfaceContainer, 0.94)
+        color: Theme.glassSurface
         border.width: 1
         border.color: Theme.glassBorder
         clip: true

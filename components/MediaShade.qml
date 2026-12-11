@@ -116,7 +116,7 @@ PanelWindow {
         Behavior on width { enabled: mediaWin.morphBehaviorsEnabled; SpringAnimation { spring: Motion.morphSpring; damping: Motion.morphDamping; epsilon: 0.4 } }
         Behavior on height { enabled: mediaWin.morphBehaviorsEnabled; SpringAnimation { spring: Motion.morphSpring; damping: Motion.morphDamping; epsilon: 0.4 } }
         radius: Theme.radiusExtraLarge
-        color: Theme.surfaceContainer
+        color: Theme.glassSurface
         border.width: 1
         border.color: Theme.alpha("#FFFFFF", 0.16)
         contentUnderBorder: false

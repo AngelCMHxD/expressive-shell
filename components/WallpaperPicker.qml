@@ -99,7 +99,7 @@ PanelWindow {
     exclusiveZone: 0
     color: "transparent"
 
-    WlrLayershell.namespace: "expressive-wallpapers"
+    WlrLayershell.namespace: "expressive-launcher"
     WlrLayershell.layer: WlrLayer.Overlay
     WlrLayershell.keyboardFocus: isOpen ? WlrKeyboardFocus.OnDemand : WlrKeyboardFocus.None
 
