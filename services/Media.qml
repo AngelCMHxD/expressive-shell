@@ -11,8 +11,23 @@ Singleton {
     property var selectedPlayer: null
     property var _lastPlayer: null
 
-    readonly property var players: Mpris.players.values || []
+    readonly property var players: {
+        const raw = Mpris.players.values || [];
+        const out = [];
+        for (let i = 0; i < raw.length; i++) {
+            const p = raw[i];
+            if (!p) continue;
+            if (p.playbackState === MprisPlaybackState.Stopped && !p.canPlay && !p.canPause && !p.trackTitle) continue;
+            out.push(p);
+        }
+        return out;
+    }
     readonly property int playerCount: players.length
+
+    onPlayersChanged: {
+        if (selectedPlayer && players.indexOf(selectedPlayer) === -1) selectedPlayer = null;
+        if (_lastPlayer && players.indexOf(_lastPlayer) === -1) _lastPlayer = null;
+    }
 
     readonly property var _playingPlayer: {
         const list = players;
