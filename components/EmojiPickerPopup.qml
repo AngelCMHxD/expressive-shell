@@ -20,6 +20,7 @@ PanelWindow {
     property string sessionBuffer: ""
     property bool hasWtype: false
     property bool yieldingFocus: false
+    property bool closeAfterPaste: false
     property string pendingTypeEmoji: ""
 
     visible: windowVisible
@@ -35,7 +36,7 @@ PanelWindow {
 
     Timer {
         id: typeSendTimer
-        interval: 25
+        interval: 40
         repeat: false
         onTriggered: {
             Quickshell.execDetached(["wtype", "-M", "ctrl", "-k", "v", "-m", "ctrl"]);
@@ -45,11 +46,14 @@ PanelWindow {
 
     Timer {
         id: focusRestoreTimer
-        interval: 30
+        interval: 35
         repeat: false
         onTriggered: {
             emojiWin.yieldingFocus = false;
-            if (emojiWin.isOpen) {
+            if (emojiWin.closeAfterPaste) {
+                emojiWin.closeAfterPaste = false;
+                ShellState.closeOverlay();
+            } else if (emojiWin.isOpen) {
                 searchInput.forceActiveFocus();
             }
         }
@@ -356,7 +360,10 @@ PanelWindow {
                             font.pixelSize: 12
                         }
 
-                        Keys.onEscapePressed: ShellState.closeOverlay()
+                        Keys.onEscapePressed: {
+                            if (emojiWin.yieldingFocus) emojiWin.closeAfterPaste = true;
+                            else ShellState.closeOverlay();
+                        }
                         Keys.onReturnPressed: {
                             if (emojiWin.filteredEmojis.length > 0) {
                                 const item = emojiWin.filteredEmojis[Math.max(0, Math.min(emojiWin.filteredEmojis.length - 1, emojiWin.selectedIdx))];
