@@ -35,7 +35,7 @@ PanelWindow {
 
     Timer {
         id: typeSendTimer
-        interval: 5
+        interval: 15
         repeat: false
         onTriggered: {
             Quickshell.execDetached(["wtype", "-M", "ctrl", "-k", "v", "-m", "ctrl"]);
@@ -45,7 +45,7 @@ PanelWindow {
 
     Timer {
         id: focusRestoreTimer
-        interval: 15
+        interval: 20
         repeat: false
         onTriggered: {
             emojiWin.yieldingFocus = false;
