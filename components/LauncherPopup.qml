@@ -369,13 +369,61 @@ PanelWindow {
     }
 
     // =========================================================================
-    // Search & Command Mode Sync (Spotlight / Raycast ranked list)
+    // Search & Command Mode Sync (incremental diff so only new/removed items animate)
     // =========================================================================
-    function syncSearchResults() {
-        searchModel.clear();
-        const raw = trimmedQuery;
-        if (raw.length === 0) return;
+    function applySearchModelDiff(nextList) {
+        const nextMap = {};
+        for (let i = 0; i < nextList.length; i++) {
+            const key = nextList[i].kind + ":" + nextList[i].itemId;
+            nextList[i]._key = key;
+            nextMap[key] = true;
+        }
 
+        // 1. Remove items no longer in results
+        for (let i = searchModel.count - 1; i >= 0; i--) {
+            const row = searchModel.get(i);
+            const k = row.kind + ":" + row.itemId;
+            if (!nextMap[k]) searchModel.remove(i);
+        }
+
+        // 2. Insert new items, move reordered items, update highlight text in-place
+        for (let targetIdx = 0; targetIdx < nextList.length; targetIdx++) {
+            const item = nextList[targetIdx];
+            let curIdx = -1;
+            for (let j = targetIdx; j < searchModel.count; j++) {
+                const row = searchModel.get(j);
+                if (row.kind === item.kind && row.itemId === item.itemId) {
+                    curIdx = j;
+                    break;
+                }
+            }
+            if (curIdx === -1) {
+                searchModel.insert(targetIdx, {
+                    kind: item.kind,
+                    itemId: item.itemId,
+                    titleHtml: item.titleHtml,
+                    subtitle: item.subtitle,
+                    badge: item.badge,
+                    iconSource: item.iconSource,
+                    iconGlyph: item.iconGlyph
+                });
+            } else {
+                if (curIdx !== targetIdx) searchModel.move(curIdx, targetIdx, 1);
+                searchModel.setProperty(targetIdx, "titleHtml", item.titleHtml);
+                searchModel.setProperty(targetIdx, "subtitle", item.subtitle);
+                searchModel.setProperty(targetIdx, "badge", item.badge);
+            }
+        }
+    }
+
+    function syncSearchResults() {
+        const raw = trimmedQuery;
+        if (raw.length === 0) {
+            searchModel.clear();
+            return;
+        }
+
+        const nextList = [];
         const q = raw.toLowerCase();
 
         // 0. Helium-style local !bangs (`!yt lofi`, `lofi !yt`, or `!` autocomplete)
@@ -383,7 +431,7 @@ PanelWindow {
             const sugs = Bangs.suggest("", 12);
             for (let i = 0; i < sugs.length; i++) {
                 const s = sugs[i];
-                searchModel.append({
+                nextList.push({
                     kind: "bang_fill",
                     itemId: "!" + s.trigger + " ",
                     titleHtml: "<b>!" + escapeHtml(s.trigger) + "</b>  —  " + escapeHtml(s.name),
@@ -393,6 +441,7 @@ PanelWindow {
                     iconGlyph: "󱐋"
                 });
             }
+            applySearchModelDiff(nextList);
             return;
         }
         const bangParsed = Bangs.parse(raw);
@@ -400,7 +449,7 @@ PanelWindow {
             if (bangParsed.entry) {
                 const siteName = bangParsed.entry[0];
                 const url = Bangs.resolveUrl(bangParsed.entry, bangParsed.query);
-                searchModel.append({
+                nextList.push({
                     kind: "bang_open",
                     itemId: url,
                     titleHtml: bangParsed.query.length > 0
@@ -417,7 +466,7 @@ PanelWindow {
                 for (let i = 0; i < sugs.length; i++) {
                     const s = sugs[i];
                     if (bangParsed.entry && s.trigger === bangParsed.trigger) continue;
-                    searchModel.append({
+                    nextList.push({
                         kind: "bang_fill",
                         itemId: "!" + s.trigger + " ",
                         titleHtml: "<b>!" + escapeHtml(s.trigger) + "</b>  —  " + escapeHtml(s.name),
@@ -428,14 +477,17 @@ PanelWindow {
                     });
                 }
             }
-            if (searchModel.count > 0) return;
+            if (nextList.length > 0) {
+                applySearchModelDiff(nextList);
+                return;
+            }
         }
 
         // 1. Run shell command mode (`> cmd`)
         if (raw.startsWith(">")) {
             const cmd = raw.slice(1).trim();
             if (cmd.length > 0) {
-                searchModel.append({
+                nextList.push({
                     kind: "run",
                     itemId: cmd,
                     titleHtml: "Run <b>" + escapeHtml(cmd) + "</b>",
@@ -444,7 +496,7 @@ PanelWindow {
                     iconSource: "",
                     iconGlyph: "󰆍"
                 });
-                searchModel.append({
+                nextList.push({
                     kind: "run_term",
                     itemId: cmd,
                     titleHtml: "Run in terminal: <b>" + escapeHtml(cmd) + "</b>",
@@ -454,6 +506,7 @@ PanelWindow {
                     iconGlyph: "󰞷"
                 });
             }
+            applySearchModelDiff(nextList);
             return;
         }
 
@@ -461,7 +514,7 @@ PanelWindow {
         if (raw.startsWith("?")) {
             const term = raw.slice(1).trim();
             if (term.length > 0) {
-                searchModel.append({
+                nextList.push({
                     kind: "web",
                     itemId: term,
                     titleHtml: "Search web for <b>" + escapeHtml(term) + "</b>",
@@ -471,6 +524,7 @@ PanelWindow {
                     iconGlyph: "󰖟"
                 });
             }
+            applySearchModelDiff(nextList);
             return;
         }
 
@@ -478,7 +532,7 @@ PanelWindow {
         const mathAns = evalMath(raw);
         if (mathAns !== null) {
             const expr = raw.startsWith("=") ? raw.slice(1).trim() : raw;
-            searchModel.append({
+            nextList.push({
                 kind: "calc",
                 itemId: mathAns,
                 titleHtml: "<b>" + escapeHtml(mathAns) + "</b>",
@@ -487,7 +541,10 @@ PanelWindow {
                 iconSource: "",
                 iconGlyph: "󰪚"
             });
-            if (raw.startsWith("=")) return;
+            if (raw.startsWith("=")) {
+                applySearchModelDiff(nextList);
+                return;
+            }
         }
 
         const scored = [];
@@ -546,11 +603,11 @@ PanelWindow {
         scored.sort((a, b) => b.score - a.score);
         const limit = Math.min(scored.length, 40);
         for (let i = 0; i < limit; i++) {
-            searchModel.append(scored[i]);
+            nextList.push(scored[i]);
         }
 
         // 6. Web search fallback at bottom
-        searchModel.append({
+        nextList.push({
             kind: "web",
             itemId: raw,
             titleHtml: "Search web for <b>" + escapeHtml(raw) + "</b>",
@@ -559,6 +616,8 @@ PanelWindow {
             iconSource: "",
             iconGlyph: "󰖟"
         });
+
+        applySearchModelDiff(nextList);
     }
 
     function syncAll() {
@@ -633,7 +692,13 @@ PanelWindow {
     onQueryChanged: {
         selectedIdx = 0;
         searchList.contentY = 0;
-        syncDebounceTimer.restart();
+        // Populate immediately on first character so the mode-switch animation never stalls mid-flight
+        if (isSearchMode && searchModel.count === 0) {
+            syncDebounceTimer.stop();
+            syncSearchResults();
+        } else {
+            syncDebounceTimer.restart();
+        }
     }
 
     // =========================================================================
@@ -688,7 +753,22 @@ PanelWindow {
 
     function ensureSelectedVisible() {
         if (isSearchMode) {
-            searchList.positionViewAtIndex(selectedIdx, ListView.Contain);
+            const firstIsCalc = searchModel.count > 0 && searchModel.get(0).kind === "calc";
+            const rowTop = selectedIdx <= 0 ? 0 : ((firstIsCalc ? 62 : 54) + (selectedIdx - 1) * 54);
+            const rowH = (selectedIdx === 0 && firstIsCalc) ? 58 : 50;
+            const rowBottom = rowTop + rowH;
+            const maxScroll = Math.max(0, searchList.contentHeight - searchList.height);
+            let nextY = searchList.contentY;
+            if (rowBottom > nextY + searchList.height) {
+                nextY = Math.min(maxScroll, rowBottom - searchList.height);
+            } else if (rowTop < nextY) {
+                nextY = Math.max(0, rowTop);
+            }
+            if (Math.abs(nextY - searchList.contentY) > 0.5) {
+                searchScrollAnim.stop();
+                searchScrollAnim.to = nextY;
+                searchScrollAnim.start();
+            }
         } else if (listViewMode) {
             browseList.positionViewAtIndex(selectedIdx, ListView.Contain);
         } else {
@@ -809,6 +889,7 @@ PanelWindow {
                     spacing: 10
 
                     Text {
+                        id: searchModeIcon
                         text: launcherWin.queryMode === "bang" ? "󱐋"
                             : (launcherWin.queryMode === "calc" ? "󰪚"
                             : (launcherWin.queryMode === "run" ? "󰆍"
@@ -816,6 +897,12 @@ PanelWindow {
                         color: Theme.primary
                         font.family: Theme.fontMono
                         font.pixelSize: 17
+                        onTextChanged: modeIconPop.restart()
+                        SequentialAnimation {
+                            id: modeIconPop
+                            NumberAnimation { target: searchModeIcon; property: "scale"; to: 0.72; duration: 60; easing.type: Easing.InQuad }
+                            SpringAnimation { target: searchModeIcon; property: "scale"; to: 1.0; spring: Motion.popSpring; damping: Motion.popDamping; epsilon: 0.01 }
+                        }
                     }
 
                     TextInput {
@@ -882,13 +969,21 @@ PanelWindow {
                         }
                     }
 
-                    // Active prefix mode badge
+                    // Active prefix mode badge (animated pop-in/out)
                     Rectangle {
-                        visible: launcherWin.isSearchMode && launcherWin.queryMode !== "search"
+                        readonly property bool shown: launcherWin.isSearchMode && launcherWin.queryMode !== "search"
+                        visible: opacity > 0.01 || Layout.preferredWidth > 1
+                        opacity: shown ? 1.0 : 0.0
+                        scale: shown ? 1.0 : 0.72
                         Layout.preferredHeight: 22
-                        Layout.preferredWidth: modeBadgeTxt.implicitWidth + 14
+                        Layout.preferredWidth: shown ? (modeBadgeTxt.implicitWidth + 14) : 0
                         radius: 11
                         color: Theme.primaryContainer
+                        clip: true
+
+                        Behavior on Layout.preferredWidth { SpringAnimation { spring: Motion.morphSpring; damping: Motion.morphDamping; epsilon: 0.5 } }
+                        Behavior on opacity { NumberAnimation { duration: Motion.fast; easing.type: Easing.OutCubic } }
+                        Behavior on scale { SpringAnimation { spring: Motion.popSpring; damping: Motion.popDamping; epsilon: 0.01 } }
 
                         Text {
                             id: modeBadgeTxt
@@ -901,13 +996,20 @@ PanelWindow {
                         }
                     }
 
-                    // Clear button
+                    // Clear button (animated pop-in/out)
                     Rectangle {
-                        visible: searchInput.text.length > 0
-                        Layout.preferredWidth: 26
+                        readonly property bool shown: searchInput.text.length > 0
+                        visible: opacity > 0.01 || Layout.preferredWidth > 1
+                        opacity: shown ? 1.0 : 0.0
+                        scale: shown ? (clrM.pressed ? 0.88 : 1.0) : 0.6
+                        Layout.preferredWidth: shown ? 26 : 0
                         Layout.preferredHeight: 26
                         radius: 13
                         color: clrM.containsMouse ? Theme.surfaceContainerHighest : "transparent"
+                        Behavior on Layout.preferredWidth { SpringAnimation { spring: Motion.morphSpring; damping: Motion.morphDamping; epsilon: 0.5 } }
+                        Behavior on opacity { NumberAnimation { duration: Motion.fast; easing.type: Easing.OutCubic } }
+                        Behavior on scale { SpringAnimation { spring: Motion.popSpring; damping: Motion.popDamping; epsilon: 0.01 } }
+                        Behavior on color { ColorAnimation { duration: Motion.fast } }
                         Text { anchors.centerIn: parent; text: "󰅖"; color: Theme.fgSurfaceVariant; font.family: Theme.fontMono; font.pixelSize: 13 }
                         MouseArea {
                             id: clrM
@@ -918,13 +1020,19 @@ PanelWindow {
                         }
                     }
 
-                    // Grid / List view toggle (Browse mode)
+                    // Grid / List view toggle (Browse mode, animated)
                     Rectangle {
-                        visible: !launcherWin.isSearchMode
-                        Layout.preferredWidth: 30
+                        readonly property bool shown: !launcherWin.isSearchMode
+                        visible: opacity > 0.01 || Layout.preferredWidth > 1
+                        opacity: shown ? 1.0 : 0.0
+                        scale: shown ? (viewToggleM.pressed ? 0.88 : 1.0) : 0.6
+                        Layout.preferredWidth: shown ? 30 : 0
                         Layout.preferredHeight: 30
                         radius: 15
                         color: viewToggleM.containsMouse ? Theme.surfaceContainerHighest : "transparent"
+                        Behavior on Layout.preferredWidth { SpringAnimation { spring: Motion.morphSpring; damping: Motion.morphDamping; epsilon: 0.5 } }
+                        Behavior on opacity { NumberAnimation { duration: Motion.fast; easing.type: Easing.OutCubic } }
+                        Behavior on scale { SpringAnimation { spring: Motion.popSpring; damping: Motion.popDamping; epsilon: 0.01 } }
                         Behavior on color { ColorAnimation { duration: Motion.fast } }
                         Text {
                             anchors.centerIn: parent
@@ -949,13 +1057,20 @@ PanelWindow {
             // =================================================================
             Flickable {
                 id: catBar
-                visible: !launcherWin.isSearchMode
+                readonly property bool shown: !launcherWin.isSearchMode
+                opacity: shown ? 1.0 : 0.0
+                enabled: shown
                 Layout.fillWidth: true
-                Layout.preferredHeight: 30
+                Layout.preferredHeight: shown ? 30 : 0
+                Layout.bottomMargin: shown ? 0 : -12
                 contentWidth: catRow.implicitWidth
                 contentHeight: 30
                 clip: true
                 boundsBehavior: Flickable.StopAtBounds
+
+                Behavior on Layout.preferredHeight { NumberAnimation { duration: 200; easing.type: Easing.OutCubic } }
+                Behavior on Layout.bottomMargin { NumberAnimation { duration: 200; easing.type: Easing.OutCubic } }
+                Behavior on opacity { NumberAnimation { duration: 160; easing.type: Easing.OutCubic } }
 
                 Row {
                     id: catRow
@@ -1016,7 +1131,9 @@ PanelWindow {
                 // --- 1. Browse Mode: 6-column Expressive Grid ---
                 GridView {
                     id: appGrid
-                    visible: !launcherWin.isSearchMode && !launcherWin.listViewMode
+                    readonly property bool shown: !launcherWin.isSearchMode && !launcherWin.listViewMode
+                    visible: opacity > 0.01
+                    opacity: shown ? 1.0 : 0.0
                     anchors.fill: parent
                     anchors.rightMargin: 6
                     clip: true
@@ -1024,6 +1141,8 @@ PanelWindow {
                     cellHeight: 88
                     model: appModel
                     boundsBehavior: Flickable.StopAtBounds
+
+                    Behavior on opacity { NumberAnimation { duration: 110; easing.type: Easing.OutCubic } }
 
                     add: Transition {
                         ParallelAnimation {
@@ -1177,13 +1296,21 @@ PanelWindow {
                 // --- 2. Browse Mode: Compact List View ---
                 ListView {
                     id: browseList
-                    visible: !launcherWin.isSearchMode && launcherWin.listViewMode
+                    readonly property bool shown: !launcherWin.isSearchMode && launcherWin.listViewMode
+                    visible: opacity > 0.01
+                    opacity: shown ? 1.0 : 0.0
                     anchors.fill: parent
                     anchors.rightMargin: 6
                     clip: true
                     spacing: 4
                     model: appModel
                     boundsBehavior: Flickable.StopAtBounds
+
+                    Behavior on opacity { NumberAnimation { duration: 110; easing.type: Easing.OutCubic } }
+
+                    displaced: Transition {
+                        NumberAnimation { properties: "x,y"; duration: 140; easing.type: Easing.OutCubic }
+                    }
 
                     ScrollBar.vertical: ScrollBar {
                         policy: ScrollBar.AsNeeded
@@ -1208,6 +1335,8 @@ PanelWindow {
                         color: isSelected
                             ? Theme.alpha(Theme.primaryContainer, 0.85)
                             : (bRowM.containsMouse ? Theme.alpha(Theme.surfaceContainerHigh, 0.8) : "transparent")
+                        scale: bRowM.pressed ? 0.97 : 1.0
+                        Behavior on scale { SpringAnimation { spring: Motion.spatialSpring; damping: Motion.spatialDamping } }
                         Behavior on color { ColorAnimation { duration: Motion.fast } }
 
                         RowLayout {
@@ -1291,15 +1420,72 @@ PanelWindow {
                 }
 
                 // --- 3. Search & Command Mode: Spotlight / Raycast Ranked List ---
-                ListView {
-                    id: searchList
-                    visible: launcherWin.isSearchMode
+                Item {
+                    id: searchListWrap
+                    readonly property bool shown: launcherWin.isSearchMode
+                    visible: opacity > 0.01
+                    opacity: shown ? 1.0 : 0.0
                     anchors.fill: parent
                     anchors.rightMargin: 6
                     clip: true
-                    spacing: 4
-                    model: searchModel
-                    boundsBehavior: Flickable.StopAtBounds
+
+                    transform: Translate {
+                        y: searchListWrap.shown ? 0 : 14
+                        Behavior on y { NumberAnimation { duration: 220; easing.type: Easing.OutCubic } }
+                    }
+                    Behavior on opacity { NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
+
+                    // Standalone highlight pill (never rides moving delegates or causes ListView auto-scroll)
+                    Rectangle {
+                        id: searchHighlight
+                        visible: searchModel.count > 0 && launcherWin.selectedIdx >= 0 && launcherWin.selectedIdx < searchModel.count
+                        readonly property bool firstIsCalc: searchModel.count > 0 && searchModel.get(0).kind === "calc"
+                        property real animY: {
+                            if (launcherWin.selectedIdx <= 0) return 0;
+                            return (firstIsCalc ? 62 : 54) + (launcherWin.selectedIdx - 1) * 54;
+                        }
+                        Behavior on animY { NumberAnimation { duration: 150; easing.type: Easing.OutCubic } }
+
+                        x: 0
+                        y: animY - searchList.contentY
+                        width: searchList.width - 8
+                        height: (launcherWin.selectedIdx === 0 && firstIsCalc) ? 58 : 50
+                        radius: Theme.radiusMedium
+                        color: Theme.alpha(Theme.primaryContainer, 0.9)
+                    }
+
+                    NumberAnimation {
+                        id: searchScrollAnim
+                        target: searchList
+                        property: "contentY"
+                        duration: 150
+                        easing.type: Easing.OutCubic
+                    }
+
+                    ListView {
+                        id: searchList
+                        anchors.fill: parent
+                        spacing: 4
+                        model: searchModel
+                        currentIndex: -1
+                        highlightFollowsCurrentItem: false
+                        boundsBehavior: Flickable.StopAtBounds
+
+                    add: Transition {
+                        ParallelAnimation {
+                            NumberAnimation { property: "opacity"; from: 0.0; to: 1.0; duration: 120; easing.type: Easing.OutCubic }
+                            NumberAnimation { property: "scale"; from: 0.96; to: 1.0; duration: 140; easing.type: Easing.OutCubic }
+                        }
+                    }
+                    remove: Transition {
+                        NumberAnimation { property: "opacity"; to: 0.0; duration: 90; easing.type: Easing.InCubic }
+                    }
+                    move: Transition {
+                        NumberAnimation { properties: "x,y"; duration: 200; easing.type: Easing.OutCubic }
+                    }
+                    displaced: Transition {
+                        NumberAnimation { properties: "x,y"; duration: 200; easing.type: Easing.OutCubic }
+                    }
 
                     ScrollBar.vertical: ScrollBar {
                         policy: ScrollBar.AsNeeded
@@ -1325,13 +1511,14 @@ PanelWindow {
                         height: isCalc ? 58 : 50
                         radius: Theme.radiusMedium
                         color: isSelected
-                            ? Theme.alpha(Theme.primaryContainer, 0.9)
+                            ? "transparent"
                             : (isCalc
                                 ? Theme.alpha(Theme.surfaceContainerHigh, 0.9)
                                 : (sRowM.containsMouse ? Theme.alpha(Theme.surfaceContainerHigh, 0.75) : "transparent"))
                         border.width: isCalc ? 1 : 0
                         border.color: Theme.alpha(Theme.primary, 0.35)
-                        Behavior on color { ColorAnimation { duration: Motion.fast } }
+                        scale: sRowM.pressed ? 0.97 : 1.0
+                        Behavior on scale { SpringAnimation { spring: Motion.spatialSpring; damping: Motion.spatialDamping } }
 
                         RowLayout {
                             anchors.fill: parent
@@ -1364,12 +1551,14 @@ PanelWindow {
                                     visible: sRow.iconSource.length === 0
                                     radius: 10
                                     color: sRow.isSelected ? Theme.primary : Theme.surfaceContainerHighest
+                                    Behavior on color { ColorAnimation { duration: Motion.fast } }
                                     Text {
                                         anchors.centerIn: parent
                                         text: sRow.iconGlyph
                                         color: sRow.isSelected ? Theme.fgPrimary : Theme.primary
                                         font.family: Theme.fontMono
                                         font.pixelSize: 16
+                                        Behavior on color { ColorAnimation { duration: Motion.fast } }
                                     }
                                 }
                             }
@@ -1387,6 +1576,7 @@ PanelWindow {
                                     font.family: Theme.fontSans
                                     font.pixelSize: sRow.isCalc ? 16 : 13
                                     font.weight: Font.Medium
+                                    Behavior on color { ColorAnimation { duration: Motion.fast } }
                                 }
 
                                 Text {
@@ -1397,6 +1587,7 @@ PanelWindow {
                                     color: sRow.isSelected ? Theme.alpha(Theme.fgPrimaryContainer, 0.8) : Theme.fgSurfaceVariant
                                     font.family: Theme.fontSans
                                     font.pixelSize: 11
+                                    Behavior on color { ColorAnimation { duration: Motion.fast } }
                                 }
                             }
 
@@ -1405,6 +1596,7 @@ PanelWindow {
                                 Layout.preferredWidth: sBadgeTxt.implicitWidth + 12
                                 radius: 10
                                 color: sRow.isSelected ? Theme.alpha(Theme.primary, 0.22) : Theme.alpha(Theme.surfaceContainerHighest, 0.85)
+                                Behavior on color { ColorAnimation { duration: Motion.fast } }
                                 Text {
                                     id: sBadgeTxt
                                     anchors.centerIn: parent
@@ -1413,6 +1605,7 @@ PanelWindow {
                                     font.family: Theme.fontSans
                                     font.pixelSize: 10
                                     font.weight: Font.Bold
+                                    Behavior on color { ColorAnimation { duration: Motion.fast } }
                                 }
                             }
                         }
@@ -1435,6 +1628,7 @@ PanelWindow {
                             }
                         }
                     }
+                }
                 }
 
                 // Empty state
@@ -1490,6 +1684,8 @@ PanelWindow {
                                 height: 24
                                 radius: 12
                                 color: qActM.containsMouse ? Theme.surfaceContainerHighest : "transparent"
+                                scale: qActM.pressed ? 0.86 : (qActM.containsMouse ? 1.12 : 1.0)
+                                Behavior on scale { SpringAnimation { spring: Motion.popSpring; damping: Motion.popDamping } }
                                 Behavior on color { ColorAnimation { duration: Motion.fast } }
                                 Text { anchors.centerIn: parent; text: modelData.icon; color: Theme.fgSurfaceVariant; font.family: Theme.fontMono; font.pixelSize: 13 }
                                 MouseArea {
