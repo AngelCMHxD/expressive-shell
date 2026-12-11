@@ -6125,10 +6125,14 @@ PanelWindow {
                                 Rectangle {
                                     id: nlShimmer
                                     visible: ShellState.nightLightEnabled && ShellState.nightLightDirection !== 0 && nlFill.width > 16
-                                    width: 28
+                                    width: 36
                                     anchors.top: parent.top
                                     anchors.bottom: parent.bottom
-                                    opacity: 0.32
+                                    opacity: 0.48
+                                    property real progress: 0.0
+                                    x: ShellState.nightLightDirection > 0
+                                        ? (-width + progress * (nlFill.width + width))
+                                        : (nlFill.width - progress * (nlFill.width + width))
                                     gradient: Gradient {
                                         orientation: Gradient.Horizontal
                                         GradientStop { position: 0.0; color: "transparent" }
@@ -6136,12 +6140,12 @@ PanelWindow {
                                         GradientStop { position: 1.0; color: "transparent" }
                                     }
 
-                                    NumberAnimation on x {
+                                    NumberAnimation on progress {
                                         running: nlShimmer.visible && qsWin.isOpen && qsWin.activePage === "nightlight"
                                         loops: Animation.Infinite
-                                        from: ShellState.nightLightDirection > 0 ? -nlShimmer.width : nlFill.width
-                                        to: ShellState.nightLightDirection > 0 ? nlFill.width : -nlShimmer.width
-                                        duration: 1900
+                                        from: 0.0
+                                        to: 1.0
+                                        duration: 1100
                                         easing.type: Easing.InOutSine
                                     }
                                 }
