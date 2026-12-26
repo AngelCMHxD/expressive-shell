@@ -444,23 +444,33 @@ QtObject {
         }
     }
 
-    // Preload only LockScreen asynchronously after startup settles so locking/suspend stays instant.
+    // Preload only LockScreen + wallpaper pixmap asynchronously after startup settles so locking/suspend stays instant.
+    property bool _lockWarmed: false
+    property string _warmWallPath: (Core.wallpaper && Core.wallpaper.current) ? String(Core.wallpaper.current) : ""
+    property Image _lockWallCache: Image {
+        visible: false
+        width: 1
+        height: 1
+        asynchronous: true
+        cache: true
+        fillMode: Image.PreserveAspectCrop
+        source: (shellRoot._lockWarmed && shellRoot._warmWallPath.length > 0)
+            ? ("file://" + shellRoot._warmWallPath)
+            : ""
+        sourceSize: Qt.size(Math.max(1, Screen.width), Math.max(1, Screen.height))
+    }
+
     property Timer lockPreloadTimer: Timer {
         interval: 900
         running: true
         repeat: false
         onTriggered: {
+            shellRoot._lockWarmed = true;
             const path = "components/LockScreen.qml";
             if (shellRoot._compCache[path]) return;
-            const comp = Qt.createComponent(path, Component.Asynchronous, shellRoot);
+            const comp = Qt.createComponent(Qt.resolvedUrl(path), Component.PreferSynchronous);
             if (comp.status === Component.Ready) {
                 shellRoot._compCache[path] = comp;
-            } else if (comp.status === Component.Loading) {
-                comp.statusChanged.connect(() => {
-                    if (comp.status === Component.Ready) {
-                        shellRoot._compCache[path] = comp;
-                    }
-                });
             }
         }
     }
