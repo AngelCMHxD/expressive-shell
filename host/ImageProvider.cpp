@@ -68,8 +68,11 @@ static QImage themeIconOnGuiThread(const QString &name, int target)
         QMetaObject::invokeMethod(app, work, Qt::BlockingQueuedConnection);
     }
 
-    QMutexLocker lock(&cacheMutex);
-    cache.insert(key, result);
+    // Only memoize found icons so newly installed app/theme icons appear without restarting expd.
+    if (!result.isNull()) {
+        QMutexLocker lock(&cacheMutex);
+        cache.insert(key, result);
+    }
     return result;
 }
 
