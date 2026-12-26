@@ -546,6 +546,15 @@ pub extern "C" fn es_core_start(cb: EsEventCallback, user_data: *mut c_void) -> 
     sink.emit("plugins", &plugins_mgr.snapshot());
 
     let cfg_arc = Arc::new(Mutex::new(cfg));
+    let session_locking = Arc::new(AtomicBool::new(false));
+    {
+        let cfg_sleep = Arc::clone(&cfg_arc);
+        let locking_sleep = Arc::clone(&session_locking);
+        let lock_sleep = Arc::clone(&lock_handle);
+        logind::spawn_prepare_for_sleep_watcher(&h, side_by_side, move || {
+            trigger_session_lock_parts(&cfg_sleep, &locking_sleep, &lock_sleep)
+        });
+    }
 
     // Palette watcher
     {
@@ -1174,7 +1183,7 @@ pub extern "C" fn es_core_start(cb: EsEventCallback, user_data: *mut c_void) -> 
         idle: idle_handle,
         nightlight: nightlight_handle,
         plugins: plugins_mgr,
-        session_locking: Arc::new(AtomicBool::new(false)),
+        session_locking,
         lock: lock_handle,
         mpris_cmd_tx: mpris_handle.cmd_tx,
         umbriel_rx,
@@ -2589,8 +2598,7 @@ pub extern "C" fn es_core_dispatch(
             core.lock.retry_fprint();
         }
         "session.suspend" => {
-            let was_locked = core.lock.is_locked() || core.session_locking.load(Ordering::SeqCst);
-            trigger_session_lock(core);
+            let was_locked = trigger_session_lock(core);
             h.spawn(async move {
                 if !was_locked {
                     tokio::time::sleep(std::time::Duration::from_millis(400)).await;
@@ -2612,21 +2620,26 @@ pub extern "C" fn es_core_dispatch(
     }
 }
 
-fn trigger_session_lock(core: &EsCore) {
-    let use_experimental = core
-        .cfg
+/// Locks the session if not already locked.
+/// Returns `true` if the session was already locked, `false` if a fresh lock was triggered.
+fn trigger_session_lock_parts(
+    cfg: &Arc<Mutex<ShellConfig>>,
+    session_locking: &Arc<AtomicBool>,
+    lock: &Arc<expressive_core::lock::LockHandle>,
+) -> bool {
+    let was_locked = lock.is_locked() || session_locking.load(Ordering::SeqCst);
+    let use_experimental = cfg
         .lock()
         .map(|c| c.power.experimental_lock)
         .unwrap_or(false);
     if !use_experimental {
-        core.lock.lock();
-    } else if core
-        .session_locking
+        lock.lock();
+    } else if session_locking
         .compare_exchange(false, true, Ordering::SeqCst, Ordering::SeqCst)
         .is_ok()
     {
-        let locking_flag = Arc::clone(&core.session_locking);
-        let fallback_lock = Arc::clone(&core.lock);
+        let locking_flag = Arc::clone(session_locking);
+        let fallback_lock = Arc::clone(lock);
         let spawned = std::thread::Builder::new()
             .name("session-lock".into())
             .spawn(move || {
@@ -2637,10 +2650,15 @@ fn trigger_session_lock(core: &EsCore) {
                 }
             });
         if spawned.is_err() {
-            core.session_locking.store(false, Ordering::SeqCst);
-            core.lock.lock();
+            session_locking.store(false, Ordering::SeqCst);
+            lock.lock();
         }
     }
+    was_locked
+}
+
+fn trigger_session_lock(core: &EsCore) -> bool {
+    trigger_session_lock_parts(&core.cfg, &core.session_locking, &core.lock)
 }
 
 #[unsafe(no_mangle)]
