@@ -2103,10 +2103,12 @@ impl Dispatch<ExtSessionLockSurfaceV1, u32> for LockApp {
                 .iter_mut()
                 .find(|s| s.global_name == *global_name)
             {
-                ls.width = width;
-                ls.height = height;
-                ls.configured = true;
-                app.state.dirty = true;
+                if width > 0 && height > 0 {
+                    ls.width = width;
+                    ls.height = height;
+                    ls.configured = true;
+                    app.state.dirty = true;
+                }
             }
         }
     }
@@ -2446,13 +2448,45 @@ pub fn run_ext_session_lock() -> bool {
             250
         };
         let rc = unsafe { libc::poll(&mut pfd, 1, timeout_ms) };
-        if rc > 0 && (pfd.revents & libc::POLLIN) != 0 {
-            if let Some(guard) = eq.prepare_read() {
-                let _ = guard.read();
+        if rc < 0 {
+            let err = std::io::Error::last_os_error();
+            if err.kind() != std::io::ErrorKind::Interrupted {
+                warn!("session_lock: wayland poll error: {err}");
+                app.state.failed = true;
             }
-            let _ = eq.dispatch_pending(&mut app);
+        } else if rc > 0 {
+            if (pfd.revents & (libc::POLLERR | libc::POLLHUP | libc::POLLNVAL)) != 0 {
+                warn!("session_lock: wayland connection closed/errored (revents={})", pfd.revents);
+                app.state.failed = true;
+            } else if (pfd.revents & libc::POLLIN) != 0 {
+                if let Some(guard) = eq.prepare_read() {
+                    if let Err(err) = guard.read() {
+                        let is_would_block = matches!(
+                            &err,
+                            wayland_client::backend::WaylandError::Io(io_err)
+                                if io_err.kind() == std::io::ErrorKind::WouldBlock
+                        );
+                        if !is_would_block {
+                            warn!("session_lock: wayland read failed: {err}");
+                            app.state.failed = true;
+                        }
+                    }
+                }
+                if !app.state.failed
+                    && let Err(err) = eq.dispatch_pending(&mut app)
+                {
+                    warn!("session_lock: wayland dispatch failed: {err}");
+                    app.state.failed = true;
+                }
+            }
         }
     }
+
+    // Best-effort zeroing of in-memory password buffer on exit.
+    unsafe {
+        app.state.password.as_bytes_mut().fill(0);
+    }
+    app.state.password.clear();
 
     fp_stop.store(true, Ordering::Relaxed);
     if let Ok(mut g) = fp_child.lock()
@@ -2469,6 +2503,11 @@ pub fn run_ext_session_lock() -> bool {
         let _ = eq.roundtrip(&mut app);
         info!("session_lock: unlocked cleanly");
         return true;
+    }
+
+    if let Some(lock) = app.state.lock.take() {
+        lock.destroy();
+        let _ = eq.flush();
     }
 
     false
