@@ -423,13 +423,16 @@ pub fn open_url(url: &str) {
 /// Watches XDG `.desktop` directories via `inotify` and broadcasts updated catalogs
 /// whenever apps are installed, removed, or modified.
 pub fn spawn_app_watcher() -> watch::Receiver<Arc<AppCatalog>> {
-    let initial = Arc::new(AppCatalog::scan());
-    let mut last_apps = initial.apps.clone();
-    let (tx, rx) = watch::channel(initial);
+    // Start empty so startup doesn't block on scanning every `.desktop` file before QML loads.
+    let (tx, rx) = watch::channel(Arc::new(AppCatalog::default()));
 
     std::thread::Builder::new()
         .name("desktop-watch".into())
         .spawn(move || {
+            let initial = Arc::new(AppCatalog::scan());
+            let mut last_apps = initial.apps.clone();
+            let _ = tx.send(initial);
+
             let (ev_tx, ev_rx) = std::sync::mpsc::channel::<notify::Result<Event>>();
             let Ok(mut watcher) = RecommendedWatcher::new(ev_tx, notify::Config::default()) else {
                 tracing::warn!("Could not initialize inotify watcher for .desktop directories");
