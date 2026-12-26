@@ -1385,11 +1385,11 @@ ColumnLayout {
             BarSliderRow {
                 label: "System tray icon size"
                 from: 12; to: 24; stepSize: 1
-                value: root.cfg.trayIconSize !== undefined ? Number(root.cfg.trayIconSize) : 15
+                value: root.cfg.trayIconSize !== undefined ? Number(root.cfg.trayIconSize) : 16
                 isModified: Math.round(value) !== 15
                 valueText: Math.round(value) + " px"
                 onValueEdited: v => Core.dispatch("config.set", { trayIconSize: Math.round(v) })
-                onResetRequested: Core.dispatch("config.set", { trayIconSize: 15 })
+                onResetRequested: Core.dispatch("config.set", { trayIconSize: 16 })
             }
             BarToggleRow {
                 label: "Show unread notification badge"

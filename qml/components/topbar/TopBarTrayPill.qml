@@ -6,7 +6,7 @@ Row {
     id: trayRow
     property var topBarRef: null
     readonly property var cfg: Core.config || ({})
-    readonly property int trayIconSize: cfg.trayIconSize !== undefined ? Number(cfg.trayIconSize) : 15
+    readonly property int trayIconSize: cfg.trayIconSize !== undefined ? Number(cfg.trayIconSize) : 16
     readonly property bool barShown: trayModel.count > 0
 
     ListModel { id: trayModel }

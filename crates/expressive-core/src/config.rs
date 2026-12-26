@@ -365,7 +365,7 @@ impl Default for BarConfig {
             status_show_volume_pct: false,
             notif_hide_when_empty: false,
             notif_show_badge: true,
-            tray_icon_size: 15,
+            tray_icon_size: 16,
             kb_always_show: false,
         }
     }
