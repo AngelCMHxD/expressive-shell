@@ -25,8 +25,19 @@ QtObject {
         return false;
     }
 
-    property bool _widgetsMounted: widgetsVisible
+    property bool _bootReady: false
+    property bool _widgetsMounted: false
     property bool _sysmonRunning: false
+
+    property Timer bootMountTimer: Timer {
+        interval: 120
+        running: true
+        repeat: false
+        onTriggered: {
+            root._bootReady = true;
+            if (root.widgetsVisible) root._widgetsMounted = true;
+        }
+    }
 
     function pluginWidgetSize(wType) {
         const s = String(wType || "");
@@ -105,7 +116,7 @@ QtObject {
     onWidgetsVisibleChanged: {
         if (widgetsVisible) {
             unmountTimer.stop();
-            _widgetsMounted = true;
+            if (_bootReady) _widgetsMounted = true;
             heapTrimTimer.restart();
         } else {
             editing = false;
@@ -115,6 +126,11 @@ QtObject {
     }
 
     onEditingChanged: {
+        if (editing && !_widgetsMounted && widgetsVisible) {
+            bootMountTimer.stop();
+            _bootReady = true;
+            _widgetsMounted = true;
+        }
         if (!editing) heapTrimTimer.restart();
     }
 

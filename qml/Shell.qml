@@ -25,7 +25,26 @@ QtObject {
     readonly property bool isTopShade: isTopShadeName(activeOverlay)
     readonly property bool isBottomOverlay: isBottomOverlayName(activeOverlay)
 
-    // Lazy dynamic instances — destroyed on close + Core.trimHeap() to keep idle RAM flat!
+    // Lazy dynamic instances — compiled & created on first use, destroyed on close + Core.trimHeap().
+    property var _compCache: ({})
+
+    function loadComp(relPath) {
+        if (_compCache[relPath]) return _compCache[relPath];
+        const comp = Qt.createComponent(relPath, Component.PreferSynchronous, shellRoot);
+        if (comp.status === Component.Ready) {
+            _compCache[relPath] = comp;
+            return comp;
+        }
+        console.warn("Shell.qml: failed to load", relPath, comp.errorString());
+        return null;
+    }
+
+    function createLazy(relPath, props) {
+        const comp = loadComp(relPath);
+        if (!comp) return null;
+        return comp.createObject(shellRoot, props || {});
+    }
+
     property var shadeWin: null
     property var pluginPopupSpec: null
     property var barTipWin: null
@@ -49,7 +68,15 @@ QtObject {
             captureWin = null;
             old.destroy();
         }
-        captureWin = captureComp.createObject(shellRoot, { mode: mode || "screenshot" });
+        const obj = createLazy("components/CaptureOverlay.qml", { mode: mode || "screenshot" });
+        if (obj) {
+            obj.closedDone.connect(() => {
+                if (shellRoot.captureWin === obj) shellRoot.captureWin = null;
+                obj.destroy();
+                Core.trimHeap();
+            });
+            captureWin = obj;
+        }
     }
 
     function openSettings(tab) {
@@ -63,7 +90,18 @@ QtObject {
         else if (low === "screenshot" || low === "screenshots") t = "screenshots";
         else if (low === "template" || low === "templates") t = "templates";
         if (!settingsWin) {
-            settingsWin = settingsComp.createObject(shellRoot, { activeTab: t });
+            const obj = createLazy("components/SettingsWindow.qml", { activeTab: t });
+            if (obj) {
+                obj.requestOpenOverlay.connect(name => shellRoot.openOverlay(name));
+                obj.requestOpenQsPage.connect(page => shellRoot.openQsPage(page));
+                obj.requestCapture.connect(mode => shellRoot.openCapture(mode));
+                obj.closedDone.connect(() => {
+                    if (shellRoot.settingsWin === obj) shellRoot.settingsWin = null;
+                    obj.destroy();
+                    Core.trimHeap();
+                });
+                settingsWin = obj;
+            }
         } else {
             settingsWin.selectTab(t);
             settingsWin.raise();
@@ -101,7 +139,15 @@ QtObject {
         }
         if (activeOverlay.length > 0) return;
         if (!barTipWin) {
-            barTipWin = barTipComp.createObject(shellRoot, {});
+            const obj = createLazy("components/ShellToolTip.qml", {});
+            if (obj) {
+                obj.hiddenDone.connect(() => {
+                    if (shellRoot.barTipWin === obj) shellRoot.barTipWin = null;
+                    obj.destroy();
+                    Core.trimHeap();
+                });
+                barTipWin = obj;
+            }
         }
         if (barTipWin) {
             barTipWin.show(text, anchorX, fromBottom, barH);
@@ -169,10 +215,22 @@ QtObject {
         }
         if (isTopShadeName(activeOverlay)) {
             if (!shadeWin) {
-                shadeWin = shadeComp.createObject(shellRoot, {
+                const obj = createLazy("components/TopMorphShade.qml", {
                     activeShade: activeOverlay,
                     pluginPopupSpec: shellRoot.pluginPopupSpec
                 });
+                if (obj) {
+                    obj.requestClose.connect(() => shellRoot.closeOverlay());
+                    obj.requestOpenOverlay.connect(name => shellRoot.openOverlay(name));
+                    obj.requestOpenSettings.connect(tab => shellRoot.openSettings(tab));
+                    obj.closedDone.connect(() => {
+                        if (shellRoot.shadeWin === obj) shellRoot.shadeWin = null;
+                        if (shellRoot.activeOverlay === "") shellRoot.pluginPopupSpec = null;
+                        obj.destroy();
+                        Core.trimHeap();
+                    });
+                    shadeWin = obj;
+                }
             } else {
                 shadeWin.pluginPopupSpec = shellRoot.pluginPopupSpec;
                 shadeWin.activeShade = activeOverlay;
@@ -183,7 +241,20 @@ QtObject {
 
         if (isBottomOverlayName(activeOverlay)) {
             if (!bottomWin) {
-                bottomWin = bottomComp.createObject(shellRoot, { activeOverlay: activeOverlay });
+                const obj = createLazy("components/BottomMorphShade.qml", { activeOverlay: activeOverlay });
+                if (obj) {
+                    obj.requestClose.connect(() => shellRoot.closeOverlay());
+                    obj.requestOpenOverlay.connect(name => shellRoot.openOverlay(name));
+                    obj.requestOpenSettings.connect(tab => shellRoot.openSettings(tab));
+                    obj.requestCapture.connect(mode => shellRoot.openCapture(mode));
+                    obj.requestAppMenu.connect((appId, pinned, wins, anchorX) => shellRoot.openDockAppMenu(appId, pinned, wins, anchorX));
+                    obj.closedDone.connect(() => {
+                        if (shellRoot.bottomWin === obj) shellRoot.bottomWin = null;
+                        obj.destroy();
+                        Core.trimHeap();
+                    });
+                    bottomWin = obj;
+                }
             } else {
                 bottomWin.activeOverlay = activeOverlay;
             }
@@ -196,13 +267,21 @@ QtObject {
         if (!osdArmed) return;
         if (activeOverlay === "qs") return; // Don't double-flash OSD while dragging QS sliders
         if (!osdWin) {
-            osdWin = osdComp.createObject(shellRoot, {
+            const obj = createLazy("components/OsdPopup.qml", {
                 osdIconName: iconName,
                 osdValue: Math.max(0, Math.min(1, val)),
                 osdIsMuted: muted,
                 osdLabel: label || (Math.round(Math.max(0, Math.min(1, val)) * 100) + "%"),
                 active: true
             });
+            if (obj) {
+                obj.closedDone.connect(() => {
+                    if (shellRoot.osdWin === obj) shellRoot.osdWin = null;
+                    obj.destroy();
+                    Core.trimHeap();
+                });
+                osdWin = obj;
+            }
         } else {
             osdWin.show(iconName, val, muted, label);
         }
@@ -211,7 +290,7 @@ QtObject {
     function showContextMenu(opts) {
         closeOverlay();
         if (!menuWin) {
-            menuWin = menuComp.createObject(shellRoot, {
+            const obj = createLazy("components/ContextMenu.qml", {
                 rootItems: opts.items || [],
                 anchorX: opts.x || 0,
                 anchorY: opts.y || 0,
@@ -222,6 +301,38 @@ QtObject {
                 trayMenuPath: opts.menuPath || "",
                 active: true
             });
+            if (obj) {
+                obj.requestClose.connect(() => obj.closeMenu());
+                obj.itemTriggered.connect(entry => {
+                    if (!entry) return;
+                    if (entry.id === "launch") {
+                        Core.dispatch("launcher.launch", { appId: entry.appId });
+                    } else if (entry.id === "pin") {
+                        Core.dispatch("dock.pinAppAt", { appId: entry.appId });
+                    } else if (entry.id === "unpin") {
+                        Core.dispatch("dock.unpinApp", { appId: entry.appId });
+                    } else if (entry.id === "closeAll" && entry.winIds && entry.winIds.length > 0) {
+                        for (let i = 0; i < entry.winIds.length; i++) {
+                            Core.dispatch("umbriel.closeWindow", { id: entry.winIds[i] });
+                        }
+                    } else if (entry.id === "widgetsEdit") {
+                        shellRoot.desktopWidgets.startEditing();
+                    } else if (entry.id === "widgetsToggle") {
+                        const cur = Boolean(Core.config && Core.config.desktopWidgetsVisible);
+                        Core.dispatch("config.set", { desktopWidgetsVisible: !cur });
+                    } else if (entry.id === "wallpapers") {
+                        shellRoot.openOverlay("wallpapers");
+                    } else if (entry.id === "settings") {
+                        shellRoot.openSettings("general");
+                    }
+                });
+                obj.closedDone.connect(() => {
+                    if (shellRoot.menuWin === obj) shellRoot.menuWin = null;
+                    obj.destroy();
+                    Core.trimHeap();
+                });
+                menuWin = obj;
+            }
         } else {
             menuWin.openMenu(opts);
         }
@@ -271,11 +382,8 @@ QtObject {
         });
     }
 
-    // ── Always-Alive Chrome: Static WallpaperLayer (standalone), DesktopWidgets, TopBar + BottomDock ──
+    // ── Always-Alive Chrome: Static WallpaperLayer (standalone), TopBar + BottomDock, then deferred DesktopWidgets ──
     property WallpaperLayer wallpaperLayer: WallpaperLayer {}
-    property DesktopWidgets desktopWidgets: DesktopWidgets {
-        onDesktopMenuRequested: (x, y) => shellRoot.openDesktopMenu(x, y)
-    }
 
     property TopBar topBar: TopBar {
         activeOverlay: shellRoot.activeOverlay
@@ -296,90 +404,8 @@ QtObject {
         onRequestAppMenu: (appId, pinned, wins, anchorX) => shellRoot.openDockAppMenu(appId, pinned, wins, anchorX)
     }
 
-    // ── Lazy Components (Zero RAM when closed) ──
-    property Component barTipComp: Component {
-        ShellToolTip {
-            id: tipObj
-            onHiddenDone: {
-                if (shellRoot.barTipWin === tipObj) {
-                    shellRoot.barTipWin = null;
-                }
-                tipObj.destroy();
-                Core.trimHeap();
-            }
-        }
-    }
-
-    property Component shadeComp: Component {
-        TopMorphShade {
-            id: shadeObj
-            onRequestClose: shellRoot.closeOverlay()
-            onRequestOpenOverlay: name => shellRoot.openOverlay(name)
-            onRequestOpenSettings: tab => shellRoot.openSettings(tab)
-            onClosedDone: {
-                if (shellRoot.shadeWin === shadeObj) {
-                    shellRoot.shadeWin = null;
-                }
-                if (shellRoot.activeOverlay === "") {
-                    shellRoot.pluginPopupSpec = null;
-                }
-                shadeObj.destroy();
-                Core.trimHeap();
-            }
-        }
-    }
-
-    property Component bottomComp: Component {
-        BottomMorphShade {
-            id: bottomObj
-            onRequestClose: shellRoot.closeOverlay()
-            onRequestOpenOverlay: name => shellRoot.openOverlay(name)
-            onRequestOpenSettings: tab => shellRoot.openSettings(tab)
-            onRequestCapture: mode => shellRoot.openCapture(mode)
-            onRequestAppMenu: (appId, pinned, wins, anchorX) => shellRoot.openDockAppMenu(appId, pinned, wins, anchorX)
-            onClosedDone: {
-                if (shellRoot.bottomWin === bottomObj) {
-                    shellRoot.bottomWin = null;
-                }
-                bottomObj.destroy();
-                Core.trimHeap();
-            }
-        }
-    }
-
-    property Component settingsComp: Component {
-        SettingsWindow {
-            id: settingsObj
-            onRequestOpenOverlay: name => shellRoot.openOverlay(name)
-            onRequestOpenQsPage: page => shellRoot.openQsPage(page)
-            onRequestCapture: mode => shellRoot.openCapture(mode)
-            onClosedDone: {
-                if (shellRoot.settingsWin === settingsObj) {
-                    shellRoot.settingsWin = null;
-                }
-                settingsObj.destroy();
-                Core.trimHeap();
-            }
-        }
-    }
-
-    property Component captureComp: Component {
-        CaptureOverlay {
-            id: capObj
-            onClosedDone: {
-                if (shellRoot.captureWin === capObj) {
-                    shellRoot.captureWin = null;
-                }
-                capObj.destroy();
-                Core.trimHeap();
-            }
-        }
-    }
-
-    property Component recPillComp: Component {
-        RecordingPill {
-            id: recObj
-        }
+    property DesktopWidgets desktopWidgets: DesktopWidgets {
+        onDesktopMenuRequested: (x, y) => shellRoot.openDesktopMenu(x, y)
     }
 
     function openClipboard() {
@@ -389,7 +415,15 @@ QtObject {
             clipWin.closeAnimated();
             return;
         }
-        clipWin = clipComp.createObject(shellRoot, {});
+        const obj = createLazy("components/ClipboardPopup.qml", {});
+        if (obj) {
+            obj.closedDone.connect(() => {
+                if (shellRoot.clipWin === obj) shellRoot.clipWin = null;
+                obj.destroy();
+                Core.trimHeap();
+            });
+            clipWin = obj;
+        }
     }
 
     function openEmoji() {
@@ -399,121 +433,34 @@ QtObject {
             emojiWin.closeAnimated();
             return;
         }
-        emojiWin = emojiComp.createObject(shellRoot, {});
-    }
-
-    property Component lockComp: Component {
-        LockScreen {
-            id: lkObj
-            onUnlockedDone: {
-                if (shellRoot.lockWin === lkObj) {
-                    shellRoot.lockWin = null;
-                }
-                lkObj.destroy();
+        const obj = createLazy("components/EmojiPickerPopup.qml", {});
+        if (obj) {
+            obj.closedDone.connect(() => {
+                if (shellRoot.emojiWin === obj) shellRoot.emojiWin = null;
+                obj.destroy();
                 Core.trimHeap();
-            }
+            });
+            emojiWin = obj;
         }
     }
 
-    property Component emojiComp: Component {
-        EmojiPickerPopup {
-            id: emObj
-            onClosedDone: {
-                if (shellRoot.emojiWin === emObj) {
-                    shellRoot.emojiWin = null;
-                }
-                emObj.destroy();
-                Core.trimHeap();
-            }
-        }
-    }
-
-    property Component clipComp: Component {
-        ClipboardPopup {
-            id: cpObj
-            onClosedDone: {
-                if (shellRoot.clipWin === cpObj) {
-                    shellRoot.clipWin = null;
-                }
-                cpObj.destroy();
-                Core.trimHeap();
-            }
-        }
-    }
-
-    property Component polkitComp: Component {
-        PolkitOverlay {
-            id: pkObj
-            onClosedDone: {
-                if (shellRoot.polkitWin === pkObj) {
-                    shellRoot.polkitWin = null;
-                }
-                pkObj.destroy();
-                Core.trimHeap();
-            }
-        }
-    }
-
-    property Component osdComp: Component {
-        OsdPopup {
-            id: osdObj
-            onClosedDone: {
-                if (shellRoot.osdWin === osdObj) {
-                    shellRoot.osdWin = null;
-                }
-                osdObj.destroy();
-                Core.trimHeap();
-            }
-        }
-    }
-
-    property Component toastComp: Component {
-        NotificationToasts {
-            id: toastObj
-            suppressed: shellRoot.activeOverlay === "notifications"
-            onEmptyDone: {
-                if (shellRoot.toastWin === toastObj) {
-                    shellRoot.toastWin = null;
-                }
-                toastObj.destroy();
-                Core.trimHeap();
-            }
-        }
-    }
-
-    property Component menuComp: Component {
-        ContextMenu {
-            id: menuObj
-            onRequestClose: menuObj.closeMenu()
-            onItemTriggered: entry => {
-                if (!entry) return;
-                if (entry.id === "launch") {
-                    Core.dispatch("launcher.launch", { appId: entry.appId });
-                } else if (entry.id === "pin") {
-                    Core.dispatch("dock.pinAppAt", { appId: entry.appId });
-                } else if (entry.id === "unpin") {
-                    Core.dispatch("dock.unpinApp", { appId: entry.appId });
-                } else if (entry.id === "closeAll" && entry.winIds && entry.winIds.length > 0) {
-                    for (let i = 0; i < entry.winIds.length; i++) {
-                        Core.dispatch("umbriel.closeWindow", { id: entry.winIds[i] });
+    // Preload only LockScreen asynchronously after startup settles so locking/suspend stays instant.
+    property Timer lockPreloadTimer: Timer {
+        interval: 900
+        running: true
+        repeat: false
+        onTriggered: {
+            const path = "components/LockScreen.qml";
+            if (shellRoot._compCache[path]) return;
+            const comp = Qt.createComponent(path, Component.Asynchronous, shellRoot);
+            if (comp.status === Component.Ready) {
+                shellRoot._compCache[path] = comp;
+            } else if (comp.status === Component.Loading) {
+                comp.statusChanged.connect(() => {
+                    if (comp.status === Component.Ready) {
+                        shellRoot._compCache[path] = comp;
                     }
-                } else if (entry.id === "widgetsEdit") {
-                    shellRoot.desktopWidgets.startEditing();
-                } else if (entry.id === "widgetsToggle") {
-                    const cur = Boolean(Core.config && Core.config.desktopWidgetsVisible);
-                    Core.dispatch("config.set", { desktopWidgetsVisible: !cur });
-                } else if (entry.id === "wallpapers") {
-                    shellRoot.openOverlay("wallpapers");
-                } else if (entry.id === "settings") {
-                    shellRoot.openSettings("general");
-                }
-            }
-            onClosedDone: {
-                if (shellRoot.menuWin === menuObj) {
-                    shellRoot.menuWin = null;
-                }
-                menuObj.destroy();
-                Core.trimHeap();
+                });
             }
         }
     }
@@ -584,7 +531,17 @@ QtObject {
                 const isDnd = Boolean(Core.notifications && Core.notifications.dnd);
                 if (isDnd || shellRoot.activeOverlay === "notifications") return;
                 if (!shellRoot.toastWin) {
-                    shellRoot.toastWin = toastComp.createObject(shellRoot, {});
+                    const obj = shellRoot.createLazy("components/NotificationToasts.qml", {
+                        suppressed: Qt.binding(() => shellRoot.activeOverlay === "notifications")
+                    });
+                    if (obj) {
+                        obj.emptyDone.connect(() => {
+                            if (shellRoot.toastWin === obj) shellRoot.toastWin = null;
+                            obj.destroy();
+                            Core.trimHeap();
+                        });
+                        shellRoot.toastWin = obj;
+                    }
                 }
                 if (shellRoot.toastWin) {
                     shellRoot.toastWin.pushEntry(ev.entry);
@@ -609,7 +566,7 @@ QtObject {
         function onRecordingChanged() {
             const active = Boolean(Core.recording && Core.recording.active);
             if (active && !shellRoot.recPillWin) {
-                shellRoot.recPillWin = recPillComp.createObject(shellRoot, {});
+                shellRoot.recPillWin = shellRoot.createLazy("components/RecordingPill.qml", {});
             } else if (!active && shellRoot.recPillWin) {
                 const old = shellRoot.recPillWin;
                 shellRoot.recPillWin = null;
@@ -621,7 +578,15 @@ QtObject {
         function onPolkitChanged() {
             const active = Boolean(Core.polkit && Core.polkit.active);
             if (active && !shellRoot.polkitWin) {
-                shellRoot.polkitWin = polkitComp.createObject(shellRoot, {});
+                const obj = shellRoot.createLazy("components/PolkitOverlay.qml", {});
+                if (obj) {
+                    obj.closedDone.connect(() => {
+                        if (shellRoot.polkitWin === obj) shellRoot.polkitWin = null;
+                        obj.destroy();
+                        Core.trimHeap();
+                    });
+                    shellRoot.polkitWin = obj;
+                }
             }
         }
 
@@ -630,7 +595,15 @@ QtObject {
             if (locked && !shellRoot.lockWin) {
                 shellRoot.closeOverlay();
                 if (shellRoot.menuWin) shellRoot.menuWin.closeMenu();
-                shellRoot.lockWin = lockComp.createObject(shellRoot, {});
+                const obj = shellRoot.createLazy("components/LockScreen.qml", {});
+                if (obj) {
+                    obj.unlockedDone.connect(() => {
+                        if (shellRoot.lockWin === obj) shellRoot.lockWin = null;
+                        obj.destroy();
+                        Core.trimHeap();
+                    });
+                    shellRoot.lockWin = obj;
+                }
             }
         }
 
