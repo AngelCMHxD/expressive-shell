@@ -109,16 +109,26 @@ Item {
         }
     }
 
-    Layout.preferredHeight: 26
-    Layout.preferredWidth: !barShown
+    readonly property bool contentReady: barShown && (loadFailed || !hasCustomEntry || Boolean(customLoader.item))
+    readonly property real targetWidth: !barShown
         ? 0
         : (loadFailed
             ? errorPill.implicitWidth
             : (hasCustomEntry
                 ? (customLoader.item ? Math.max(0, customLoader.item.implicitWidth) : 0)
                 : templatePill.implicitWidth))
-    implicitWidth: Layout.preferredWidth
+
+    Layout.preferredHeight: 26
+    Layout.preferredWidth: targetWidth
+    implicitWidth: targetWidth
     implicitHeight: 26
+    opacity: contentReady ? 1.0 : 0.0
+    scale: contentReady ? 1.0 : 0.85
+    clip: !contentReady || Math.abs(width - targetWidth) > 1
+
+    Behavior on Layout.preferredWidth { SpringAnimation { spring: Motion.morphSpring; damping: Motion.morphDamping; epsilon: 0.5 } }
+    Behavior on opacity { NumberAnimation { duration: Motion.fast; easing.type: Easing.OutCubic } }
+    Behavior on scale { SpringAnimation { spring: Motion.popSpring; damping: Motion.popDamping; epsilon: 0.01 } }
 
     PluginHost {
         id: host
